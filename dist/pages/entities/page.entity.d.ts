@@ -4,7 +4,7 @@ export declare class Page {
     id: number;
     page_name: string;
     business_name: string;
-    username: string;
+    username: string | null;
     page_logo: string;
     website_url: string;
     official_email: string;

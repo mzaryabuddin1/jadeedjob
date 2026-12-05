@@ -8,11 +8,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { existsSync, promises as fs } from 'fs';
 import { basename, resolve } from 'path';
 import { Repository } from 'typeorm';
+import Joi from 'joi';
 import { Page } from './entities/page.entity';
 import {
+  PageLegalDetails,
   PageVerificationRequest,
-  VERIFICATION_DOC_TYPES,
-  VerificationDocType,
   VerificationDocument,
 } from './entities/page-verification.entity';
 import { User } from 'src/users/entities/user.entity';
@@ -24,6 +24,20 @@ import { NotificationService } from 'src/notification/notification.service';
  * staff through the admin endpoints.
  */
 export const PRIVATE_UPLOAD_DIR = './private-uploads';
+
+const optionalText = (max = 200) => Joi.string().trim().max(max).allow('');
+
+const legalDetailsSchema = Joi.object({
+  business_name: optionalText(),
+  page_type: optionalText(100),
+  business_registration_number: optionalText(100),
+  registration_authority: optionalText(150),
+  tax_identification_number: optionalText(100),
+  representative_name: optionalText(150),
+  representative_designation: optionalText(100),
+  representative_email: Joi.string().trim().email().allow(''),
+  representative_phone: optionalText(40),
+});
 
 @Injectable()
 export class PageVerificationService {
@@ -48,7 +62,7 @@ export class PageVerificationService {
     page: Page,
     userId: number,
     files: Express.Multer.File[],
-    body: { documentTypes?: string; notes?: string },
+    body: { notes?: string; legal_details?: string },
   ) {
     const discard = () => this.removeFiles(files.map((f) => f.filename));
 
@@ -61,6 +75,9 @@ export class PageVerificationService {
           'Upload at least one document (field name: documents)',
         );
       }
+      if (files.length > 5) {
+        throw new BadRequestException('Upload at most 5 documents');
+      }
       const pending = await this.requestRepo.exist({
         where: { pageId: page.id, status: 'pending' },
       });
@@ -70,9 +87,13 @@ export class PageVerificationService {
         );
       }
 
-      const types = this.parseTypes(body.documentTypes, files.length);
-      const documents: VerificationDocument[] = files.map((f, i) => ({
-        type: types[i],
+      const notes = String(body.notes ?? '').trim();
+      if (notes.length > 2000) {
+        throw new BadRequestException('Notes must be 2000 characters or less');
+      }
+      // documentTypes from older clients is ignored. Category is not required.
+      const documents: VerificationDocument[] = files.map((f) => ({
+        type: 'other',
         originalName: f.originalname,
         storedName: f.filename,
         mimeType: f.mimetype,
@@ -84,7 +105,8 @@ export class PageVerificationService {
           pageId: page.id,
           submittedBy: userId,
           documents,
-          notes: body.notes?.trim() || null,
+          notes: notes || null,
+          legalDetails: this.parseLegalDetails(body.legal_details),
           status: 'pending',
         }),
       );
@@ -101,32 +123,36 @@ export class PageVerificationService {
     }
   }
 
-  /** Types come as JSON array or comma list, in the same order as the files */
-  private parseTypes(
-    raw: string | undefined,
-    count: number,
-  ): VerificationDocType[] {
-    let list: string[] = [];
-    if (raw) {
-      const text = String(raw).trim();
-      try {
-        const parsed = JSON.parse(text);
-        list = Array.isArray(parsed) ? parsed.map(String) : [String(parsed)];
-      } catch {
-        list = text.split(',').map((s) => s.trim());
+  /** Optional JSON object. Every key is optional. Unknown keys are dropped. */
+  private parseLegalDetails(raw: string | undefined): PageLegalDetails | null {
+    if (raw == null || String(raw).trim() === '') return null;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(String(raw));
+    } catch {
+      throw new BadRequestException('legal_details must be a JSON object');
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new BadRequestException('legal_details must be a JSON object');
+    }
+    const { error, value } = legalDetailsSchema.validate(parsed, {
+      abortEarly: false,
+      stripUnknown: true,
+      convert: true,
+    });
+    if (error) {
+      throw new BadRequestException({
+        message: 'Invalid legal_details',
+        errors: error.details.map((d) => d.message),
+      });
+    }
+    const cleaned: PageLegalDetails = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (typeof item === 'string' && item.trim()) {
+        (cleaned as Record<string, string>)[key] = item.trim();
       }
     }
-    const out: VerificationDocType[] = [];
-    for (let i = 0; i < count; i++) {
-      const t = (list[i] || 'other') as VerificationDocType;
-      if (!VERIFICATION_DOC_TYPES.includes(t)) {
-        throw new BadRequestException(
-          `Invalid document type "${t}". Use: ${VERIFICATION_DOC_TYPES.join(', ')}`,
-        );
-      }
-      out.push(t);
-    }
-    return out;
+    return Object.keys(cleaned).length ? cleaned : null;
   }
 
   async getStatus(page: Page) {
@@ -148,7 +174,6 @@ export class PageVerificationService {
         reviewedAt: r.reviewedAt,
         rejectionReason: r.rejectionReason,
       })),
-      documentTypes: VERIFICATION_DOC_TYPES,
     };
   }
 
@@ -158,6 +183,7 @@ export class PageVerificationService {
       id: r.id,
       status: r.status,
       notes: r.notes,
+      legal_details: r.legalDetails,
       rejectionReason: r.rejectionReason,
       createdAt: r.createdAt,
       reviewedAt: r.reviewedAt,
@@ -354,6 +380,7 @@ export class PageVerificationService {
       id: r.id,
       status: r.status,
       notes: r.notes,
+      legal_details: r.legalDetails,
       createdAt: r.createdAt,
       reviewedBy: r.reviewedBy,
       reviewedAt: r.reviewedAt,

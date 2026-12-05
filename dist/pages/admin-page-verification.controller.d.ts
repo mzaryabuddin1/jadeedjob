@@ -8,6 +8,7 @@ export declare class AdminPageVerificationController {
         id: number;
         status: import("./entities/page-verification.entity").VerificationRequestStatus;
         notes: string;
+        legal_details: import("./entities/page-verification.entity").PageLegalDetails;
         createdAt: Date;
         reviewedBy: string;
         reviewedAt: Date;
@@ -47,6 +48,7 @@ export declare class AdminPageVerificationController {
         id: number;
         status: import("./entities/page-verification.entity").VerificationRequestStatus;
         notes: string;
+        legal_details: import("./entities/page-verification.entity").PageLegalDetails;
         createdAt: Date;
         reviewedBy: string;
         reviewedAt: Date;

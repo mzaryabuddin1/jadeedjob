@@ -11,6 +11,9 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 var PageVerificationService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.PageVerificationService = exports.PRIVATE_UPLOAD_DIR = void 0;
@@ -19,11 +22,24 @@ const typeorm_1 = require("@nestjs/typeorm");
 const fs_1 = require("fs");
 const path_1 = require("path");
 const typeorm_2 = require("typeorm");
+const joi_1 = __importDefault(require("joi"));
 const page_entity_1 = require("./entities/page.entity");
 const page_verification_entity_1 = require("./entities/page-verification.entity");
 const user_entity_1 = require("../users/entities/user.entity");
 const notification_service_1 = require("../notification/notification.service");
 exports.PRIVATE_UPLOAD_DIR = './private-uploads';
+const optionalText = (max = 200) => joi_1.default.string().trim().max(max).allow('');
+const legalDetailsSchema = joi_1.default.object({
+    business_name: optionalText(),
+    page_type: optionalText(100),
+    business_registration_number: optionalText(100),
+    registration_authority: optionalText(150),
+    tax_identification_number: optionalText(100),
+    representative_name: optionalText(150),
+    representative_designation: optionalText(100),
+    representative_email: joi_1.default.string().trim().email().allow(''),
+    representative_phone: optionalText(40),
+});
 let PageVerificationService = PageVerificationService_1 = class PageVerificationService {
     constructor(requestRepo, pageRepo, userRepo, notificationService) {
         this.requestRepo = requestRepo;
@@ -41,15 +57,21 @@ let PageVerificationService = PageVerificationService_1 = class PageVerification
             if (!files?.length) {
                 throw new common_1.BadRequestException('Upload at least one document (field name: documents)');
             }
+            if (files.length > 5) {
+                throw new common_1.BadRequestException('Upload at most 5 documents');
+            }
             const pending = await this.requestRepo.exist({
                 where: { pageId: page.id, status: 'pending' },
             });
             if (pending) {
                 throw new common_1.BadRequestException('A verification request is already waiting for review');
             }
-            const types = this.parseTypes(body.documentTypes, files.length);
-            const documents = files.map((f, i) => ({
-                type: types[i],
+            const notes = String(body.notes ?? '').trim();
+            if (notes.length > 2000) {
+                throw new common_1.BadRequestException('Notes must be 2000 characters or less');
+            }
+            const documents = files.map((f) => ({
+                type: 'other',
                 originalName: f.originalname,
                 storedName: f.filename,
                 mimeType: f.mimetype,
@@ -59,7 +81,8 @@ let PageVerificationService = PageVerificationService_1 = class PageVerification
                 pageId: page.id,
                 submittedBy: userId,
                 documents,
-                notes: body.notes?.trim() || null,
+                notes: notes || null,
+                legalDetails: this.parseLegalDetails(body.legal_details),
                 status: 'pending',
             }));
             await this.pageRepo.update(page.id, { verification_status: 'pending' });
@@ -73,27 +96,37 @@ let PageVerificationService = PageVerificationService_1 = class PageVerification
             throw err;
         }
     }
-    parseTypes(raw, count) {
-        let list = [];
-        if (raw) {
-            const text = String(raw).trim();
-            try {
-                const parsed = JSON.parse(text);
-                list = Array.isArray(parsed) ? parsed.map(String) : [String(parsed)];
-            }
-            catch {
-                list = text.split(',').map((s) => s.trim());
+    parseLegalDetails(raw) {
+        if (raw == null || String(raw).trim() === '')
+            return null;
+        let parsed;
+        try {
+            parsed = JSON.parse(String(raw));
+        }
+        catch {
+            throw new common_1.BadRequestException('legal_details must be a JSON object');
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new common_1.BadRequestException('legal_details must be a JSON object');
+        }
+        const { error, value } = legalDetailsSchema.validate(parsed, {
+            abortEarly: false,
+            stripUnknown: true,
+            convert: true,
+        });
+        if (error) {
+            throw new common_1.BadRequestException({
+                message: 'Invalid legal_details',
+                errors: error.details.map((d) => d.message),
+            });
+        }
+        const cleaned = {};
+        for (const [key, item] of Object.entries(value)) {
+            if (typeof item === 'string' && item.trim()) {
+                cleaned[key] = item.trim();
             }
         }
-        const out = [];
-        for (let i = 0; i < count; i++) {
-            const t = (list[i] || 'other');
-            if (!page_verification_entity_1.VERIFICATION_DOC_TYPES.includes(t)) {
-                throw new common_1.BadRequestException(`Invalid document type "${t}". Use: ${page_verification_entity_1.VERIFICATION_DOC_TYPES.join(', ')}`);
-            }
-            out.push(t);
-        }
-        return out;
+        return Object.keys(cleaned).length ? cleaned : null;
     }
     async getStatus(page) {
         const requests = await this.requestRepo.find({
@@ -113,7 +146,6 @@ let PageVerificationService = PageVerificationService_1 = class PageVerification
                 reviewedAt: r.reviewedAt,
                 rejectionReason: r.rejectionReason,
             })),
-            documentTypes: page_verification_entity_1.VERIFICATION_DOC_TYPES,
         };
     }
     toPageView(r) {
@@ -121,6 +153,7 @@ let PageVerificationService = PageVerificationService_1 = class PageVerification
             id: r.id,
             status: r.status,
             notes: r.notes,
+            legal_details: r.legalDetails,
             rejectionReason: r.rejectionReason,
             createdAt: r.createdAt,
             reviewedAt: r.reviewedAt,
@@ -266,6 +299,7 @@ let PageVerificationService = PageVerificationService_1 = class PageVerification
             id: r.id,
             status: r.status,
             notes: r.notes,
+            legal_details: r.legalDetails,
             createdAt: r.createdAt,
             reviewedBy: r.reviewedBy,
             reviewedAt: r.reviewedAt,

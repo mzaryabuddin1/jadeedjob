@@ -94,8 +94,7 @@ function setupSwagger(app) {
         .addTag('Filters', 'Job categories. Tabler/custom icons. Cache via last_update_time. Optional JWT for preferred-first.')
         .addTag('Jobs', 'Job posts — multi filterIds (1–10)')
         .addTag('Job Applications', 'Apply & manage applications')
-        .addTag('Organization', 'Organizations & members')
-        .addTag('Pages', 'Pages (company profiles): roles, invitations, verification')
+        .addTag('Pages', 'Business pages: registration, unique username, roles, invitations, private verification')
         .addTag('Profile', 'LinkedIn-style profile: headline, about, experience, education, certifications')
         .addTag('Follow', 'Follow users and pages, followers / following lists')
         .addTag('Media', 'Upload images and videos for posts and reels')
@@ -159,6 +158,7 @@ function setupSwagger(app) {
         swaggerOptions: {
             persistAuthorization: true,
             docExpansion: 'list',
+            defaultModelRendering: 'model',
             filter: true,
             tagsSorter: 'alpha',
             operationsSorter: 'alpha',

@@ -22,6 +22,7 @@ import {
   ApiConsumes,
   ApiOperation,
   ApiQuery,
+  ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { diskStorage } from 'multer';
@@ -33,63 +34,75 @@ import {
   PRIVATE_UPLOAD_DIR,
   PageVerificationService,
 } from './page-verification.service';
-import { VERIFICATION_DOC_TYPES } from './entities/page-verification.entity';
 import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { JoiValidationPipe } from 'src/common/pipes/joi-validation.pipe';
 
 // ── validation ───────────────────────────────────────────────
 
-const str = () => Joi.string().trim();
-const profileFields = {
-  business_name: str().max(150),
-  page_logo: str().max(500),
-  website_url: Joi.string().uri(),
-  official_email: Joi.string().email(),
-  official_phone: str().max(40),
-  industry_type: str().max(100),
-  page_description: Joi.string().max(5000),
-  founded_year: Joi.number().integer().min(1800).max(new Date().getFullYear()),
-  country: str().max(100),
-  state: str().max(100),
-  city: str().max(100),
-  postal_code: str().max(20),
-  address_line1: str().max(200),
-  address_line2: str().max(200),
-  google_maps_link: str().max(500),
-  business_registration_number: str().max(100),
-  tax_identification_number: str().max(100),
-  registration_authority: str().max(150),
-  business_license_document: str().max(500),
-  page_type: str().max(100),
-  representative_name: str().max(150),
-  representative_designation: str().max(100),
-  representative_email: Joi.string().email(),
-  representative_phone: str().max(40),
-  id_proof_document: str().max(500),
-  linkedin_page_url: str().max(300),
-  facebook_page_url: str().max(300),
-  instagram_page_url: str().max(300),
-  twitter_page_url: str().max(300),
-  youtube_channel_url: str().max(300),
-  verified_email_domain: str().max(150),
-  number_of_employees: Joi.number().integer().min(0),
-  annual_revenue_range: str().max(100),
-  client_list: Joi.array().items(Joi.string()),
-  certifications: Joi.array().items(Joi.string()),
+const str = (max: number) => Joi.string().trim().max(max).allow('');
+const url = (max = 500) =>
+  Joi.string().trim().max(max).uri({ scheme: ['http', 'https'] }).allow('');
+
+const usernameMessages = {
+  'string.pattern.base':
+    'Username must be letters and numbers, optionally separated by single hyphens.',
+  'string.max': 'Username must be 40 characters or less.',
+  'string.empty': 'Username is required.',
+  'any.required':
+    'Username is required. It is not generated from the business name.',
 };
 
-const usernameRule = Joi.string().trim().lowercase();
+const usernameRule = Joi.string()
+  .trim()
+  .lowercase()
+  .max(40)
+  .pattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  .messages(usernameMessages);
+
+const createFields = {
+  page_logo: str(500),
+  industry_type: str(100),
+  city: str(100),
+  page_description: Joi.string().max(5000).allow(''),
+  official_phone: str(40),
+  official_email: Joi.string().trim().email().allow(''),
+  website_url: url(),
+  address_line1: str(200),
+  state: str(100),
+  country: str(100),
+  google_maps_link: str(500),
+};
+
+const editOnlyFields = {
+  founded_year: Joi.number().integer().min(0).allow(null),
+  number_of_employees: Joi.number().integer().min(0).allow(null),
+  certifications: Joi.array().items(Joi.string().trim().max(200)).max(50),
+  address_line2: str(200),
+  postal_code: str(20),
+  linkedin_page_url: url(500),
+  facebook_page_url: url(500),
+  instagram_page_url: url(500),
+  twitter_page_url: url(500),
+  youtube_channel_url: url(500),
+};
 
 const createPageSchema = Joi.object({
-  page_name: str().min(2).max(120).required(),
-  username: usernameRule,
-  ...profileFields,
+  page_name: Joi.string().trim().min(2).max(120).required(),
+  username: usernameRule.required(),
+  ...createFields,
 });
 
 const updatePageSchema = Joi.object({
-  page_name: str().min(2).max(120),
-  username: usernameRule,
-  ...profileFields,
+  page_name: Joi.string().trim().min(2).max(120).messages({
+    'string.empty': 'Business name cannot be cleared.',
+    'string.min': 'Business name cannot be cleared.',
+  }),
+  username: usernameRule.messages({
+    ...usernameMessages,
+    'string.empty': 'Page username cannot be cleared.',
+  }),
+  ...createFields,
+  ...editOnlyFields,
 }).min(1);
 
 const inviteSchema = Joi.object({
@@ -106,50 +119,342 @@ const roleSchema = Joi.object({
 
 // ── swagger ──────────────────────────────────────────────────
 
-const pageProperties = {
-  page_name: { type: 'string', example: 'Acme Traders' },
+const usernameTakenResponse = {
+  status: 409,
+  description: 'Page username is already taken',
+  schema: {
+    type: 'object',
+    properties: {
+      code: { type: 'string', example: 'PAGE_USERNAME_TAKEN' },
+      field: { type: 'string', example: 'username' },
+      message: {
+        type: 'string',
+        example: 'That page username is already taken.',
+      },
+    },
+  },
+};
+
+const createExample = {
+  page_name: 'Symmetry Group',
+  username: 'symmetry-group',
+  page_logo: 'https://cdn.example.com/pages/symmetry-group.png',
+  industry_type: 'Construction',
+  city: 'Lahore',
+  page_description: 'We build and renovate homes and offices in Lahore.',
+  official_phone: '+923001234567',
+  official_email: 'hello@example.com',
+  website_url: 'https://example.com',
+  address_line1: 'Shop 12, Main Market, Gulberg',
+  state: 'Punjab',
+  country: 'Pakistan',
+  google_maps_link:
+    'https://www.google.com/maps/search/?api=1&query=Main+Market+Gulberg+Lahore',
+};
+
+const editExample = {
+  ...createExample,
+  founded_year: 2018,
+  number_of_employees: 12,
+  certifications: ['Electrical safety training'],
+  address_line2: 'First floor',
+  postal_code: '05400',
+  linkedin_page_url: 'https://www.linkedin.com/company/example',
+  facebook_page_url: 'https://www.facebook.com/example',
+  instagram_page_url: 'https://www.instagram.com/example',
+  twitter_page_url: 'https://x.com/example',
+  youtube_channel_url: 'https://www.youtube.com/@example',
+};
+
+const legalDetailsExample = {
+  business_name: 'Symmetry Group Private Limited',
+  page_type: 'Private limited company',
+  business_registration_number: 'REG-EXAMPLE-001',
+  registration_authority: 'Example registration authority',
+  tax_identification_number: 'TAX-EXAMPLE-001',
+  representative_name: 'Sara Khan',
+  representative_designation: 'Director',
+  representative_email: 'representative@example.com',
+  representative_phone: '+923001234568',
+};
+
+const createProperties = {
+  page_name: { type: 'string', example: createExample.page_name },
   username: {
     type: 'string',
-    example: 'acme-traders',
+    example: createExample.username,
     description:
-      'Unique page handle (3-40: a-z, 0-9, dot, dash). Auto-generated from the name when omitted',
+      'Required. Letters and numbers, optionally separated by single hyphens. Unique across pages, case-insensitively. Not generated from the name.',
   },
-  business_name: { type: 'string' },
-  page_logo: { type: 'string', example: 'https://.../logo.png' },
-  website_url: { type: 'string', example: 'https://acme.com' },
-  official_email: { type: 'string', example: 'hr@acme.com' },
-  official_phone: { type: 'string' },
-  industry_type: { type: 'string', example: 'Logistics' },
-  page_description: { type: 'string' },
-  founded_year: { type: 'number', example: 2015 },
-  country: { type: 'string' },
-  state: { type: 'string' },
-  city: { type: 'string' },
-  postal_code: { type: 'string' },
-  address_line1: { type: 'string' },
-  address_line2: { type: 'string' },
-  google_maps_link: { type: 'string' },
-  page_type: { type: 'string', example: 'Private Limited' },
+  page_logo: {
+    type: 'string',
+    example: createExample.page_logo,
+    description:
+      'Optional. Upload with POST /files/upload first, then send the returned fileUrl.',
+  },
+  industry_type: {
+    type: 'string',
+    example: createExample.industry_type,
+    description: 'Optional. First screen.',
+  },
+  city: {
+    type: 'string',
+    example: createExample.city,
+    description: 'Optional. First screen.',
+  },
+  page_description: {
+    type: 'string',
+    example: createExample.page_description,
+    description: 'Optional.',
+  },
+  official_phone: {
+    type: 'string',
+    example: createExample.official_phone,
+    description: 'Optional.',
+  },
+  official_email: {
+    type: 'string',
+    example: createExample.official_email,
+    description: 'Optional.',
+  },
+  website_url: {
+    type: 'string',
+    example: createExample.website_url,
+    description: 'Optional.',
+  },
+  address_line1: {
+    type: 'string',
+    example: createExample.address_line1,
+    description: 'Optional.',
+  },
+  state: {
+    type: 'string',
+    example: createExample.state,
+    description: 'Optional.',
+  },
+  country: {
+    type: 'string',
+    example: createExample.country,
+    description: 'Optional.',
+  },
+  google_maps_link: {
+    type: 'string',
+    example: createExample.google_maps_link,
+    description: 'Optional.',
+  },
+};
+
+const editProperties = {
+  ...createProperties,
+  founded_year: {
+    type: 'number',
+    example: editExample.founded_year,
+    description: 'Optional. Edit only. Nonnegative integer. Send null to clear.',
+  },
+  number_of_employees: {
+    type: 'number',
+    example: editExample.number_of_employees,
+    description: 'Optional. Edit only. Nonnegative integer. Send null to clear.',
+  },
+  certifications: {
+    type: 'array',
+    items: { type: 'string' },
+    example: editExample.certifications,
+    description: 'Optional. Edit only. Send [] to clear.',
+  },
+  address_line2: {
+    type: 'string',
+    example: editExample.address_line2,
+    description: 'Optional. Edit only.',
+  },
+  postal_code: {
+    type: 'string',
+    example: editExample.postal_code,
+    description: 'Optional. Edit only. String, not a number.',
+  },
+  linkedin_page_url: {
+    type: 'string',
+    example: editExample.linkedin_page_url,
+    description: 'Optional. Edit only.',
+  },
+  facebook_page_url: {
+    type: 'string',
+    example: editExample.facebook_page_url,
+    description: 'Optional. Edit only.',
+  },
+  instagram_page_url: {
+    type: 'string',
+    example: editExample.instagram_page_url,
+    description: 'Optional. Edit only.',
+  },
+  twitter_page_url: {
+    type: 'string',
+    example: editExample.twitter_page_url,
+    description: 'Optional. Edit only.',
+  },
+  youtube_channel_url: {
+    type: 'string',
+    example: editExample.youtube_channel_url,
+    description: 'Optional. Edit only.',
+  },
+};
+
+const legalDetailsProperties = {
+  business_name: {
+    type: 'string',
+    example: legalDetailsExample.business_name,
+  },
+  page_type: { type: 'string', example: legalDetailsExample.page_type },
   business_registration_number: {
     type: 'string',
-    description: 'Private: only owner/admin see it',
+    example: legalDetailsExample.business_registration_number,
   },
-  tax_identification_number: { type: 'string', description: 'Private' },
-  registration_authority: { type: 'string', description: 'Private' },
-  representative_name: { type: 'string', description: 'Private' },
-  representative_designation: { type: 'string', description: 'Private' },
-  representative_email: { type: 'string', description: 'Private' },
-  representative_phone: { type: 'string', description: 'Private' },
-  linkedin_page_url: { type: 'string' },
-  facebook_page_url: { type: 'string' },
-  instagram_page_url: { type: 'string' },
-  twitter_page_url: { type: 'string' },
-  youtube_channel_url: { type: 'string' },
-  number_of_employees: { type: 'number' },
-  annual_revenue_range: { type: 'string', description: 'Private' },
-  client_list: { type: 'array', items: { type: 'string' } },
-  certifications: { type: 'array', items: { type: 'string' } },
+  registration_authority: {
+    type: 'string',
+    example: legalDetailsExample.registration_authority,
+  },
+  tax_identification_number: {
+    type: 'string',
+    example: legalDetailsExample.tax_identification_number,
+  },
+  representative_name: {
+    type: 'string',
+    example: legalDetailsExample.representative_name,
+  },
+  representative_designation: {
+    type: 'string',
+    example: legalDetailsExample.representative_designation,
+  },
+  representative_email: {
+    type: 'string',
+    example: legalDetailsExample.representative_email,
+  },
+  representative_phone: {
+    type: 'string',
+    example: legalDetailsExample.representative_phone,
+  },
 };
+
+/** Fields returned on the page object. Verification secrets are not included. */
+const pageViewProperties = {
+  id: { type: 'number', example: 42 },
+  page_name: { type: 'string', example: createExample.page_name },
+  username: { type: 'string', nullable: true, example: createExample.username },
+  page_logo: { type: 'string', nullable: true, example: createExample.page_logo },
+  industry_type: {
+    type: 'string',
+    nullable: true,
+    example: createExample.industry_type,
+  },
+  city: { type: 'string', nullable: true, example: createExample.city },
+  page_description: {
+    type: 'string',
+    nullable: true,
+    example: createExample.page_description,
+  },
+  official_phone: {
+    type: 'string',
+    nullable: true,
+    example: createExample.official_phone,
+  },
+  official_email: {
+    type: 'string',
+    nullable: true,
+    example: createExample.official_email,
+  },
+  website_url: {
+    type: 'string',
+    nullable: true,
+    example: createExample.website_url,
+  },
+  address_line1: {
+    type: 'string',
+    nullable: true,
+    example: createExample.address_line1,
+  },
+  address_line2: {
+    type: 'string',
+    nullable: true,
+    example: editExample.address_line2,
+  },
+  state: { type: 'string', nullable: true, example: createExample.state },
+  country: { type: 'string', nullable: true, example: createExample.country },
+  postal_code: {
+    type: 'string',
+    nullable: true,
+    example: editExample.postal_code,
+  },
+  google_maps_link: {
+    type: 'string',
+    nullable: true,
+    example: createExample.google_maps_link,
+  },
+  founded_year: {
+    type: 'number',
+    nullable: true,
+    example: editExample.founded_year,
+  },
+  number_of_employees: {
+    type: 'number',
+    nullable: true,
+    example: editExample.number_of_employees,
+  },
+  certifications: {
+    type: 'array',
+    nullable: true,
+    items: { type: 'string' },
+    example: editExample.certifications,
+  },
+  linkedin_page_url: {
+    type: 'string',
+    nullable: true,
+    example: editExample.linkedin_page_url,
+  },
+  facebook_page_url: {
+    type: 'string',
+    nullable: true,
+    example: editExample.facebook_page_url,
+  },
+  instagram_page_url: {
+    type: 'string',
+    nullable: true,
+    example: editExample.instagram_page_url,
+  },
+  twitter_page_url: {
+    type: 'string',
+    nullable: true,
+    example: editExample.twitter_page_url,
+  },
+  youtube_channel_url: {
+    type: 'string',
+    nullable: true,
+    example: editExample.youtube_channel_url,
+  },
+  is_verified: { type: 'boolean', example: false },
+  verification_status: {
+    type: 'string',
+    example: 'none',
+    description: 'Shown to the owner and admins. none, pending, verified, or rejected.',
+  },
+  myRole: {
+    type: 'string',
+    nullable: true,
+    example: 'owner',
+    description: 'owner, admin, editor, or null for everyone else.',
+  },
+};
+
+const pageDataResponse = (status: number, description: string) => ({
+  status,
+  description,
+  schema: {
+    type: 'object',
+    properties: {
+      message: { type: 'string', example: 'Page created successfully' },
+      data: { type: 'object', properties: pageViewProperties },
+    },
+  },
+});
 
 // ── verification uploads (private folder, never served statically) ──
 
@@ -232,21 +537,63 @@ export class PagesController {
     return this.invitations.decline(invitationId, req.user.id);
   }
 
+  @Get('username-availability')
+  @ApiOperation({
+    summary: 'Check if a page username is free',
+    description:
+      'Call after a short typing pause. `available: false` means the user must pick another username. The server does not assign a variation.',
+  })
+  @ApiQuery({ name: 'username', required: true, example: 'symmetry-group' })
+  usernameAvailability(@Query('username') username: string) {
+    return this.pagesService.usernameAvailability(username);
+  }
+
   // ═════ pages ═════
 
   @Post()
   @ApiOperation({
-    summary: 'Create a page',
-    description:
-      'A page is the company profile on JobsLoot. The creator becomes its **owner**. Jobs can then be posted under the page (`pageId`) or individually.',
+    summary: 'Create a business page',
+    description: [
+      'The creator becomes the **owner**. One flat JSON body.',
+      '',
+      '**Required (only these two):** `page_name`, `username`.',
+      'A red * in Schema means required. Every other field in the body is optional and can be left out.',
+      '',
+      '**Optional, first screen:** `page_logo`, `industry_type`, `city`.',
+      '**Optional, expanded:** `page_description`, `official_phone`, `official_email`, `website_url`, `address_line1`, `state`, `country`, `google_maps_link`.',
+      '',
+      'Logo: `POST /files/upload` first, then send `fileUrl` as `page_logo`.',
+      'Username is not generated from the name. Older name-only clients must send `username` too.',
+      'Founded year, employees, certifications, postal code, and social links are not on create. Use PATCH.',
+      'Registration, tax, and representative details are not on create. Use POST /pages/{pageId}/verification.',
+    ].join('\n'),
   })
   @ApiBody({
+    description:
+      'Required: page_name, username. All other keys below are optional. The full example includes them so the names are visible; omit any you do not have.',
     schema: {
       type: 'object',
-      required: ['page_name'],
-      properties: pageProperties,
+      required: ['page_name', 'username'],
+      properties: createProperties,
+    },
+    examples: {
+      allFields: {
+        summary: 'Full body — only name and username are required',
+        description:
+          'page_logo, industry, city, description, phone, email, website, address, state, country, and maps link are optional. Leave out any you do not have.',
+        value: createExample,
+      },
+      requiredOnly: {
+        summary: 'Required fields only',
+        value: {
+          page_name: 'Symmetry Group',
+          username: 'symmetry-group',
+        },
+      },
     },
   })
+  @ApiResponse(pageDataResponse(201, 'Created page, including every saved profile field'))
+  @ApiResponse(usernameTakenResponse)
   createPage(
     @Body(new JoiValidationPipe(createPageSchema)) body: any,
     @Req() req: any,
@@ -270,6 +617,22 @@ export class PagesController {
     example: 20,
     description: 'max 50',
   })
+  @ApiResponse({
+    status: 200,
+    description: 'Each page includes the public profile fields.',
+    schema: {
+      type: 'object',
+      properties: {
+        data: {
+          type: 'array',
+          items: { type: 'object', properties: pageViewProperties },
+        },
+        total: { type: 'number', example: 1 },
+        totalPages: { type: 'number', example: 1 },
+        currentPage: { type: 'number', example: 1 },
+      },
+    },
+  })
   getPages(@Query() query: any, @Req() req: any) {
     return this.pagesService.getPages(query, req.user.id);
   }
@@ -278,7 +641,12 @@ export class PagesController {
   @ApiOperation({
     summary: 'Get a page',
     description:
-      "Public profile for everybody. Owner/admin also get the private business details and `verification_status`. Always includes the caller's `myRole` and `permissions`.",
+      "Public profile for everybody, including `is_verified`. Owner/admin also get `verification_status`. Tax IDs, representative details, and verification documents are never included. Always includes the caller's `myRole` and `permissions`.",
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'The page profile. Open Schema to see every field.',
+    schema: { type: 'object', properties: pageViewProperties },
   })
   getPageById(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.pagesService.getPageById(id, req.user.id);
@@ -287,10 +655,30 @@ export class PagesController {
   @Patch(':id')
   @ApiOperation({
     summary: 'Edit a page (owner / admin)',
-    description:
-      'Profile fields only. Ratings, owner and the verified tick cannot be edited here.',
+    description: [
+      'Nothing in this body is required. Send only the fields that changed. Omitted fields stay as they are.',
+      '',
+      '**Same fields as create:** `page_name`, `username`, `page_logo`, `industry_type`, `city`, `page_description`, `official_phone`, `official_email`, `website_url`, `address_line1`, `state`, `country`, `google_maps_link`.',
+      '`page_name` and `username` cannot be cleared.',
+      '',
+      '**Optional, edit only:** `founded_year`, `number_of_employees`, `certifications`, `address_line2`, `postal_code`, `linkedin_page_url`, `facebook_page_url`, `instagram_page_url`, `twitter_page_url`, `youtube_channel_url`.',
+      '',
+      'Clear optional text with `""`. Clear `certifications` with `[]`. Clear `founded_year` or `number_of_employees` with `null`.',
+    ].join('\n'),
   })
-  @ApiBody({ schema: { type: 'object', properties: pageProperties } })
+  @ApiBody({
+    schema: { type: 'object', properties: editProperties },
+    examples: {
+      allFields: {
+        summary: 'Every editable field',
+        description:
+          'Send only the fields that changed. Create fields and these extra fields are all listed here.',
+        value: editExample,
+      },
+    },
+  })
+  @ApiResponse(pageDataResponse(200, 'Updated page'))
+  @ApiResponse(usernameTakenResponse)
   updatePage(
     @Param('id', ParseIntPipe) id: number,
     @Body(new JoiValidationPipe(updatePageSchema)) body: any,
@@ -458,11 +846,13 @@ export class PagesController {
 
   @Post(':pageId/verification')
   @ApiOperation({
-    summary: 'Ask for the verified tick (upload company documents)',
+    summary: 'Submit private business verification',
     description: [
-      'Owner/admin uploads 1-5 documents (PDF/JPG/PNG/WEBP, max 10 MB each). Our team reviews them; you are notified of the result and an approved page gets the verified tick (`is_verified`).',
-      `\`documentTypes\`: JSON array or comma list in the same order as the files, from: ${VERIFICATION_DOC_TYPES.join(', ')} (default \`other\`).`,
-      'Documents are stored privately - never publicly downloadable. One request at a time; after a rejection you can send again.',
+      'Owner or admin. Multipart: repeat `documents` once per file (1-5 files, PDF/JPEG/PNG/WebP, 10 MB each).',
+      'Document category is not required. `documentTypes` from older clients is ignored.',
+      'Optional `notes` is free text for the reviewer.',
+      'Optional `legal_details` is a JSON string. Every key is optional: business_name, page_type, business_registration_number, registration_authority, tax_identification_number, representative_name, representative_designation, representative_email, representative_phone.',
+      'Documents, notes, tax identifiers, and representative details are not returned by public page endpoints.',
     ].join('\n'),
   })
   @ApiConsumes('multipart/form-data')
@@ -474,13 +864,16 @@ export class PagesController {
         documents: {
           type: 'array',
           items: { type: 'string', format: 'binary' },
+          minItems: 1,
           maxItems: 5,
         },
-        documentTypes: {
+        notes: { type: 'string' },
+        legal_details: {
           type: 'string',
-          example: '["business_license","tax_document"]',
+          description:
+            'Optional JSON string. Every key is optional: business_name, page_type, business_registration_number, registration_authority, tax_identification_number, representative_name, representative_designation, representative_email, representative_phone.',
+          example: JSON.stringify(legalDetailsExample),
         },
-        notes: { type: 'string', example: 'Registered in 2015, SECP no. ...' },
       },
     },
   })
@@ -488,7 +881,7 @@ export class PagesController {
   async submitVerification(
     @Param('pageId', ParseIntPipe) pageId: number,
     @UploadedFiles() files: Express.Multer.File[] | undefined,
-    @Body() body: { documentTypes?: string; notes?: string },
+    @Body() body: { notes?: string; legal_details?: string },
     @Req() req: any,
   ) {
     const uploaded = files ?? [];
@@ -510,7 +903,42 @@ export class PagesController {
   @ApiOperation({
     summary: 'Verification status of a page (owner / admin)',
     description:
-      '`status`: none / pending / verified / rejected, the latest request (with the rejection reason) and history.',
+      '`status`: none / pending / verified / rejected. Latest request includes notes, legal_details, and document names. These are not on the public page.',
+  })
+  @ApiResponse({
+    status: 200,
+    schema: {
+      type: 'object',
+      properties: {
+        is_verified: { type: 'boolean', example: false },
+        status: { type: 'string', example: 'pending' },
+        latest: {
+          type: 'object',
+          nullable: true,
+          properties: {
+            id: { type: 'number', example: 1 },
+            status: { type: 'string', example: 'pending' },
+            notes: { type: 'string', nullable: true, example: 'Registered example' },
+            legal_details: {
+              type: 'object',
+              nullable: true,
+              properties: legalDetailsProperties,
+            },
+            documents: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  type: { type: 'string', example: 'other' },
+                  name: { type: 'string', example: 'licence.png' },
+                  size: { type: 'number', example: 12000 },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
   })
   async verificationStatus(
     @Param('pageId', ParseIntPipe) pageId: number,

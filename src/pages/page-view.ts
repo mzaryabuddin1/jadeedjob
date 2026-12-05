@@ -6,11 +6,10 @@ import {
   roleHasPermission,
 } from './page-permissions';
 
-/** Safe for everybody who can open the page */
+/** Safe for everybody who can open the page. No tax IDs, documents, or reviewer notes. */
 const PUBLIC_FIELDS = [
   'id',
   'page_name',
-  'business_name',
   'username',
   'page_logo',
   'website_url',
@@ -26,14 +25,12 @@ const PUBLIC_FIELDS = [
   'address_line1',
   'address_line2',
   'google_maps_link',
-  'page_type',
   'linkedin_page_url',
   'facebook_page_url',
   'instagram_page_url',
   'twitter_page_url',
   'youtube_channel_url',
   'number_of_employees',
-  'client_list',
   'certifications',
   'page_rating',
   'page_rating_count',
@@ -43,27 +40,14 @@ const PUBLIC_FIELDS = [
   'createdAt',
 ] as const;
 
-/** Business / identity details - only people who can edit the page see them */
-const PRIVATE_FIELDS = [
-  'ownerId',
-  'business_registration_number',
-  'tax_identification_number',
-  'registration_authority',
-  'business_license_document',
-  'representative_name',
-  'representative_designation',
-  'representative_email',
-  'representative_phone',
-  'id_proof_document',
-  'verified_email_domain',
-  'annual_revenue_range',
-  'verification_status',
-] as const;
+/** Workflow status for people who can edit. Not legal documents or tax identifiers. */
+const PRIVATE_FIELDS = ['ownerId', 'verification_status'] as const;
 
 /**
  * What a viewer gets to see of a page:
  * - everybody: public profile (+ the verified tick)
- * - members with `page.edit` (owner, admin): also the private business details
+ * - owner / admin: also verification_status
+ * Tax IDs, representative details, and verification documents are never here.
  * Also tells the viewer their own role and permissions.
  */
 export function toPageView(page: Page, role: PageRole | null) {
@@ -84,42 +68,55 @@ export function permissionsOf(role: PageRole): PagePermission[] {
   return PAGE_PERMISSIONS.filter((p) => roleHasPermission(role, p));
 }
 
-/** Profile fields a user may set when creating / editing a page */
-export const EDITABLE_PAGE_FIELDS = [
+/** Fields accepted on POST /pages. Username is required and handled separately. */
+export const CREATE_PAGE_FIELDS = [
   'page_name',
-  'business_name',
   'page_logo',
-  'website_url',
-  'official_email',
-  'official_phone',
   'industry_type',
-  'page_description',
-  'founded_year',
-  'country',
-  'state',
   'city',
-  'postal_code',
+  'page_description',
+  'official_phone',
+  'official_email',
+  'website_url',
   'address_line1',
-  'address_line2',
+  'state',
+  'country',
   'google_maps_link',
-  'business_registration_number',
-  'tax_identification_number',
-  'registration_authority',
-  'business_license_document',
-  'page_type',
-  'representative_name',
-  'representative_designation',
-  'representative_email',
-  'representative_phone',
-  'id_proof_document',
+] as const;
+
+/** Extra fields that can be set on PATCH /pages/:id, plus every create field. */
+export const EDIT_PAGE_FIELDS = [
+  ...CREATE_PAGE_FIELDS,
+  'founded_year',
+  'number_of_employees',
+  'certifications',
+  'address_line2',
+  'postal_code',
   'linkedin_page_url',
   'facebook_page_url',
   'instagram_page_url',
   'twitter_page_url',
   'youtube_channel_url',
-  'verified_email_domain',
-  'number_of_employees',
-  'annual_revenue_range',
-  'client_list',
-  'certifications',
+] as const;
+
+/** Optional text the client may clear by sending an empty string. */
+export const CLEARABLE_TEXT_FIELDS = [
+  'page_logo',
+  'industry_type',
+  'city',
+  'page_description',
+  'official_phone',
+  'official_email',
+  'website_url',
+  'address_line1',
+  'state',
+  'country',
+  'google_maps_link',
+  'address_line2',
+  'postal_code',
+  'linkedin_page_url',
+  'facebook_page_url',
+  'instagram_page_url',
+  'twitter_page_url',
+  'youtube_channel_url',
 ] as const;

@@ -21,6 +21,8 @@ let AllExceptionsFilter = AllExceptionsFilter_1 = class AllExceptionsFilter {
         let message = 'Internal server error';
         let error = 'Internal Server Error';
         let details = undefined;
+        let code;
+        let field;
         if (exception instanceof common_1.HttpException) {
             status = exception.getStatus();
             const body = exception.getResponse();
@@ -34,6 +36,10 @@ let AllExceptionsFilter = AllExceptionsFilter_1 = class AllExceptionsFilter {
                 error = obj.error ?? exception.name;
                 if (obj.errors)
                     details = obj.errors;
+                if (typeof obj.code === 'string')
+                    code = obj.code;
+                if (typeof obj.field === 'string')
+                    field = obj.field;
             }
         }
         else if (exception && typeof exception === 'object') {
@@ -65,6 +71,8 @@ let AllExceptionsFilter = AllExceptionsFilter_1 = class AllExceptionsFilter {
             statusCode: status,
             error,
             message,
+            ...(code ? { code } : {}),
+            ...(field ? { field } : {}),
             ...(details ? { details } : {}),
             path: request.url,
             timestamp: new Date().toISOString(),

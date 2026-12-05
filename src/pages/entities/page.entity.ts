@@ -22,13 +22,18 @@ export class Page {
   @Column({ nullable: true })
   business_name: string;
 
-  @Column({ unique: true })
-  username: string;
+  /**
+   * Unique page handle, stored lowercase. Null only for pages that existed
+   * before usernames were required; new pages must send one.
+   * Collation is case-insensitive, so the unique key rejects "Acme" and "acme".
+   */
+  @Column({ type: 'varchar', length: 255, unique: true, nullable: true })
+  username: string | null;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', length: 500, nullable: true })
   page_logo: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', length: 500, nullable: true })
   website_url: string;
 
   @Column({ nullable: true })
@@ -64,7 +69,7 @@ export class Page {
   @Column({ nullable: true })
   address_line2: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', length: 500, nullable: true })
   google_maps_link: string;
 
   @Column({ nullable: true })
@@ -97,19 +102,19 @@ export class Page {
   @Column({ nullable: true })
   id_proof_document: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', length: 500, nullable: true })
   linkedin_page_url: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', length: 500, nullable: true })
   facebook_page_url: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', length: 500, nullable: true })
   instagram_page_url: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', length: 500, nullable: true })
   twitter_page_url: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', length: 500, nullable: true })
   youtube_channel_url: string;
 
   @Column({ nullable: true })

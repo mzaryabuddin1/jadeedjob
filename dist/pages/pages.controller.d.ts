@@ -48,6 +48,10 @@ export declare class PagesController {
     declineInvitation(invitationId: number, req: any): Promise<{
         message: string;
     }>;
+    usernameAvailability(username: string): Promise<{
+        username: string;
+        available: boolean;
+    }>;
     createPage(body: any, req: any): Promise<{
         message: string;
         data: Record<string, any>;
@@ -181,14 +185,15 @@ export declare class PagesController {
         message: string;
     }>;
     submitVerification(pageId: number, files: Express.Multer.File[] | undefined, body: {
-        documentTypes?: string;
         notes?: string;
+        legal_details?: string;
     }, req: any): Promise<{
         message: string;
         data: {
             id: number;
             status: import("./entities/page-verification.entity").VerificationRequestStatus;
             notes: string;
+            legal_details: import("./entities/page-verification.entity").PageLegalDetails;
             rejectionReason: string;
             createdAt: Date;
             reviewedAt: Date;
@@ -207,6 +212,7 @@ export declare class PagesController {
             id: number;
             status: import("./entities/page-verification.entity").VerificationRequestStatus;
             notes: string;
+            legal_details: import("./entities/page-verification.entity").PageLegalDetails;
             rejectionReason: string;
             createdAt: Date;
             reviewedAt: Date;
@@ -223,6 +229,5 @@ export declare class PagesController {
             reviewedAt: Date;
             rejectionReason: string;
         }[];
-        documentTypes: readonly ["business_license", "registration_certificate", "tax_document", "id_proof", "utility_bill", "other"];
     }>;
 }

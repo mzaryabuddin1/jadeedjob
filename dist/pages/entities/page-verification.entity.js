@@ -49,6 +49,10 @@ __decorate([
     __metadata("design:type", String)
 ], PageVerificationRequest.prototype, "notes", void 0);
 __decorate([
+    (0, typeorm_1.Column)({ type: 'json', nullable: true }),
+    __metadata("design:type", Object)
+], PageVerificationRequest.prototype, "legalDetails", void 0);
+__decorate([
     (0, typeorm_1.Column)({ type: 'varchar', length: 10, default: 'pending' }),
     __metadata("design:type", String)
 ], PageVerificationRequest.prototype, "status", void 0);

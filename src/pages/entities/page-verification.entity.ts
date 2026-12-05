@@ -32,6 +32,19 @@ export type VerificationDocument = {
   size: number;
 };
 
+/** Private legal identity sent with a verification request. Never on public page APIs. */
+export type PageLegalDetails = {
+  business_name?: string;
+  page_type?: string;
+  business_registration_number?: string;
+  registration_authority?: string;
+  tax_identification_number?: string;
+  representative_name?: string;
+  representative_designation?: string;
+  representative_email?: string;
+  representative_phone?: string;
+};
+
 /** A page owner/admin asking for the verified tick, with proof documents */
 @Entity('page_verification_requests')
 @Index('IDX_page_verification_page', ['pageId', 'status'])
@@ -54,6 +67,10 @@ export class PageVerificationRequest {
 
   @Column({ type: 'text', nullable: true })
   notes: string | null;
+
+  /** Optional legal identity for the reviewer. Not returned by public page APIs. */
+  @Column({ type: 'json', nullable: true })
+  legalDetails: PageLegalDetails | null;
 
   @Column({ type: 'varchar', length: 10, default: 'pending' })
   status: VerificationRequestStatus;

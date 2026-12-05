@@ -21,7 +21,6 @@ import { APP_GUARD } from '@nestjs/core';
 import { FilterModule } from './filter/filter.module';
 import { JobModule } from './job/job.module';
 import { JobApplicationModule } from './job-application/job-application.module';
-import { OrganizationModule } from './organization/organization.module';
 import { FilesModule } from './files/files.module';
 import { PagesModule } from './pages/pages.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -83,7 +82,6 @@ import { PostsModule } from './posts/posts.module';
     FilterModule,
     JobModule,
     JobApplicationModule,
-    OrganizationModule,
     FilesModule,
     PagesModule,
     FirebaseModule,

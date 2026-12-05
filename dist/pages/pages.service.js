@@ -25,7 +25,25 @@ const page_view_1 = require("./page-view");
 const page_verification_service_1 = require("./page-verification.service");
 const follow_service_1 = require("../follow/follow.service");
 const post_entity_1 = require("../posts/entities/post.entity");
-const USERNAME_PATTERN = /^[a-z0-9][a-z0-9.-]{1,38}[a-z0-9]$/;
+const USERNAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const USERNAME_MAX = 40;
+const USERNAME_FORMAT_MESSAGE = 'Username must be letters and numbers, optionally separated by single hyphens.';
+function usernameTakenException() {
+    return new common_1.ConflictException({
+        code: 'PAGE_USERNAME_TAKEN',
+        field: 'username',
+        message: 'That page username is already taken.',
+    });
+}
+function isDuplicateKey(err) {
+    const e = err;
+    return e?.code === 'ER_DUP_ENTRY' || e?.driverError?.code === 'ER_DUP_ENTRY';
+}
+function blankToNull(value) {
+    if (typeof value === 'string' && value.trim() === '')
+        return null;
+    return value;
+}
 let PagesService = class PagesService {
     constructor(pageRepo, memberRepo, userRepo, verificationService, followService, postRepo) {
         this.pageRepo = pageRepo;
@@ -73,43 +91,59 @@ let PagesService = class PagesService {
             ],
         };
     }
-    async uniqueUsername(base) {
-        let candidate = base;
-        let counter = 0;
-        while (await this.pageRepo.exist({ where: { username: candidate } })) {
-            counter++;
-            candidate = `${base}-${counter}`;
+    assertUsernameFormat(username) {
+        if (!username ||
+            username.length > USERNAME_MAX ||
+            !USERNAME_PATTERN.test(username)) {
+            throw new common_1.BadRequestException(USERNAME_FORMAT_MESSAGE);
         }
-        return candidate;
+    }
+    async usernameIsTaken(username, exceptPageId) {
+        const qb = this.pageRepo
+            .createQueryBuilder('page')
+            .where('LOWER(page.username) = :username', { username });
+        if (exceptPageId)
+            qb.andWhere('page.id != :id', { id: exceptPageId });
+        return qb.getExists();
+    }
+    async usernameAvailability(raw) {
+        const username = String(raw ?? '').trim().toLowerCase();
+        this.assertUsernameFormat(username);
+        return {
+            username,
+            available: !(await this.usernameIsTaken(username)),
+        };
     }
     async createPage(data, userId) {
-        let username = data.username?.toLowerCase();
-        if (username) {
-            if (!USERNAME_PATTERN.test(username)) {
-                throw new common_1.BadRequestException('Page username: 3-40 characters, a-z, 0-9, dot and dash, starting and ending with a letter or number');
-            }
-            if (await this.pageRepo.exist({ where: { username } })) {
-                throw new common_1.ConflictException('Username already taken');
-            }
+        const username = String(data.username ?? '').trim().toLowerCase();
+        if (!username) {
+            throw new common_1.BadRequestException('Username is required. Send a unique page username; it is not generated from the business name.');
         }
-        else {
-            const base = String(data.page_name)
-                .toLowerCase()
-                .replace(/[^a-z0-9.-]/g, '-')
-                .replace(/-+/g, '-')
-                .replace(/^-|-$/g, '')
-                .slice(0, 36) || 'page';
-            username = await this.uniqueUsername(base.length >= 3 ? base : `${base}-page`);
-        }
-        const page = this.pageRepo.create({
-            ...data,
+        this.assertUsernameFormat(username);
+        if (await this.usernameIsTaken(username))
+            throw usernameTakenException();
+        const payload = {
+            page_name: data.page_name,
             username,
             ownerId: userId,
             is_verified: false,
             verification_status: 'none',
             members: [{ userId, role: 'owner' }],
-        });
-        const saved = (await this.pageRepo.save(page));
+        };
+        for (const field of page_view_1.CREATE_PAGE_FIELDS) {
+            if (field === 'page_name' || data[field] === undefined)
+                continue;
+            payload[field] = blankToNull(data[field]);
+        }
+        let saved;
+        try {
+            saved = (await this.pageRepo.save(this.pageRepo.create(payload)));
+        }
+        catch (err) {
+            if (isDuplicateKey(err))
+                throw usernameTakenException();
+            throw err;
+        }
         const created = await this.requirePage(saved.id);
         return {
             message: 'Page created successfully',
@@ -165,22 +199,36 @@ let PagesService = class PagesService {
     async updatePage(id, data, userId) {
         const { page } = await this.requirePermission(id, userId, 'page.edit', 'edit this page');
         const patch = {};
-        for (const f of page_view_1.EDITABLE_PAGE_FIELDS) {
-            if (data[f] !== undefined)
-                patch[f] = data[f];
+        for (const field of page_view_1.EDIT_PAGE_FIELDS) {
+            if (data[field] === undefined)
+                continue;
+            if (field === 'page_name') {
+                patch.page_name = data.page_name;
+                continue;
+            }
+            if (page_view_1.CLEARABLE_TEXT_FIELDS.includes(field)) {
+                patch[field] = blankToNull(data[field]);
+                continue;
+            }
+            if (field === 'certifications' && Array.isArray(data.certifications)) {
+                patch.certifications = data.certifications.length
+                    ? data.certifications
+                    : null;
+                continue;
+            }
+            if (field === 'founded_year' || field === 'number_of_employees') {
+                patch[field] = data[field];
+            }
         }
         if (data.username !== undefined) {
-            const username = String(data.username).toLowerCase();
-            if (!USERNAME_PATTERN.test(username)) {
-                throw new common_1.BadRequestException('Page username: 3-40 characters, a-z, 0-9, dot and dash, starting and ending with a letter or number');
+            const username = String(data.username).trim().toLowerCase();
+            if (!username) {
+                throw new common_1.BadRequestException('Page username cannot be cleared.');
             }
-            if (username !== page.username) {
-                const taken = await this.pageRepo.findOne({
-                    where: { username },
-                    select: ['id'],
-                });
-                if (taken && taken.id !== id) {
-                    throw new common_1.ConflictException('Username already taken');
+            this.assertUsernameFormat(username);
+            if (username !== (page.username ?? '').toLowerCase()) {
+                if (await this.usernameIsTaken(username, id)) {
+                    throw usernameTakenException();
                 }
                 patch.username = username;
             }
@@ -188,7 +236,14 @@ let PagesService = class PagesService {
         if (!Object.keys(patch).length) {
             throw new common_1.BadRequestException('Nothing to update');
         }
-        await this.pageRepo.update(id, patch);
+        try {
+            await this.pageRepo.update(id, patch);
+        }
+        catch (err) {
+            if (isDuplicateKey(err))
+                throw usernameTakenException();
+            throw err;
+        }
         return {
             message: 'Page updated successfully',
             data: await this.getPageById(id, userId),

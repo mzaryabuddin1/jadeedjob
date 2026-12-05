@@ -22,6 +22,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       'Internal server error';
     let error = 'Internal Server Error';
     let details: any = undefined;
+    let code: string | undefined;
+    let field: string | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -34,6 +36,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
         message = obj.message ?? obj.error ?? body;
         error = obj.error ?? exception.name;
         if (obj.errors) details = obj.errors;
+        if (typeof obj.code === 'string') code = obj.code;
+        if (typeof obj.field === 'string') field = obj.field;
       }
     } else if (exception && typeof exception === 'object') {
       const err = exception as any;
@@ -68,6 +72,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode: status,
       error,
       message,
+      ...(code ? { code } : {}),
+      ...(field ? { field } : {}),
       ...(details ? { details } : {}),
       path: request.url,
       timestamp: new Date().toISOString(),

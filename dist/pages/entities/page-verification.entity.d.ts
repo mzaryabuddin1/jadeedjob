@@ -9,6 +9,17 @@ export type VerificationDocument = {
     mimeType: string;
     size: number;
 };
+export type PageLegalDetails = {
+    business_name?: string;
+    page_type?: string;
+    business_registration_number?: string;
+    registration_authority?: string;
+    tax_identification_number?: string;
+    representative_name?: string;
+    representative_designation?: string;
+    representative_email?: string;
+    representative_phone?: string;
+};
 export declare class PageVerificationRequest {
     id: number;
     pageId: number;
@@ -16,6 +27,7 @@ export declare class PageVerificationRequest {
     submittedBy: number;
     documents: VerificationDocument[];
     notes: string | null;
+    legalDetails: PageLegalDetails | null;
     status: VerificationRequestStatus;
     reviewedBy: string | null;
     reviewedAt: Date | null;

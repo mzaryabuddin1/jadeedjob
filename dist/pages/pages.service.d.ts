@@ -28,7 +28,12 @@ export declare class PagesService {
         allPermissions: readonly ["page.edit", "page.delete", "members.view", "members.invite", "members.remove", "members.change_role", "jobs.manage", "applications.manage", "ratings.give", "posts.manage", "analytics.view", "verification.submit", "verification.view"];
         rules: string[];
     };
-    private uniqueUsername;
+    private assertUsernameFormat;
+    private usernameIsTaken;
+    usernameAvailability(raw: string): Promise<{
+        username: string;
+        available: boolean;
+    }>;
     createPage(data: any, userId: number): Promise<{
         message: string;
         data: Record<string, any>;

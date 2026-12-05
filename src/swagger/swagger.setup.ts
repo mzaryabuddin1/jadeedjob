@@ -105,8 +105,10 @@ export function setupSwagger(app: INestApplication) {
     )
     .addTag('Jobs', 'Job posts — multi filterIds (1–10)')
     .addTag('Job Applications', 'Apply & manage applications')
-    .addTag('Organization', 'Organizations & members')
-    .addTag('Pages', 'Pages (company profiles): roles, invitations, verification')
+    .addTag(
+      'Pages',
+      'Business pages: registration, unique username, roles, invitations, private verification',
+    )
     .addTag('Profile', 'LinkedIn-style profile: headline, about, experience, education, certifications')
     .addTag('Follow', 'Follow users and pages, followers / following lists')
     .addTag('Media', 'Upload images and videos for posts and reels')
@@ -179,6 +181,7 @@ export function setupSwagger(app: INestApplication) {
     swaggerOptions: {
       persistAuthorization: true,
       docExpansion: 'list',
+      defaultModelRendering: 'model',
       filter: true,
       tagsSorter: 'alpha',
       operationsSorter: 'alpha',

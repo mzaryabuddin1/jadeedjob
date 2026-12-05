@@ -24,7 +24,6 @@ const core_1 = require("@nestjs/core");
 const filter_module_1 = require("./filter/filter.module");
 const job_module_1 = require("./job/job.module");
 const job_application_module_1 = require("./job-application/job-application.module");
-const organization_module_1 = require("./organization/organization.module");
 const files_module_1 = require("./files/files.module");
 const pages_module_1 = require("./pages/pages.module");
 const typeorm_1 = require("@nestjs/typeorm");
@@ -85,7 +84,6 @@ exports.AppModule = AppModule = __decorate([
             filter_module_1.FilterModule,
             job_module_1.JobModule,
             job_application_module_1.JobApplicationModule,
-            organization_module_1.OrganizationModule,
             files_module_1.FilesModule,
             pages_module_1.PagesModule,
             firebase_module_1.FirebaseModule,
