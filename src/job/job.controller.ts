@@ -247,7 +247,7 @@ export class JobController {
     summary: 'List jobs',
     description: [
       'Every job includes `filterIds` and `filters` (all categories as `{ id, name, icon }`). `icon` is `{ type: "tabler", name }` or `{ type: "custom", svg }`.',
-      '- **My jobs:** `myjobs=true` → only jobs created by the logged-in user (active + inactive)',
+      '- **My jobs:** `myjobs=true` → only jobs created by the logged-in user (active + inactive). Each job includes `applicantsCount`.',
       '- **Nearby:** send `lat` + `lng` → adds `distance` (meters; null for remote jobs). Add `radiusKm` to limit results to that radius — without it, no radius filter is applied',
       '- **Category:** `filter=11` or `filter=1,11,17` → jobs tagged with any of these',
     ].join('\n'),

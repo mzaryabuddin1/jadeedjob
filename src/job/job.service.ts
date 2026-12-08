@@ -506,10 +506,16 @@ export class JobService {
 
     const [jobs, total] = await qb.getManyAndCount();
 
+    const applicantsByJob =
+      myjobs === 'true' ? await this.applicantCounts(jobs.map((j) => j.id)) : null;
+
     return {
       data: jobs.map((job) => ({
         ...job,
         ...this.jobCategories(job),
+        ...(applicantsByJob
+          ? { applicantsCount: applicantsByJob.get(job.id) ?? 0 }
+          : {}),
         pageTaggedJob: job.pageId ? true : false,
         page: job.pageId
           ? {
@@ -525,6 +531,26 @@ export class JobService {
       totalPages: Math.ceil(total / take),
       currentPage,
     };
+  }
+
+  /** Application totals for the caller's own jobs. Jobs with no applicants are 0. */
+  private async applicantCounts(jobIds: number[]) {
+    const counts = new Map<number, number>();
+    if (!jobIds.length) return counts;
+
+    const rows = await this.jobRepo.manager
+      .createQueryBuilder()
+      .select('app.jobId', 'jobId')
+      .addSelect('COUNT(app.id)', 'applicantsCount')
+      .from('job_applications', 'app')
+      .where('app.jobId IN (:...jobIds)', { jobIds })
+      .groupBy('app.jobId')
+      .getRawMany<{ jobId: string; applicantsCount: string }>();
+
+    for (const row of rows) {
+      counts.set(Number(row.jobId), Number(row.applicantsCount));
+    }
+    return counts;
   }
 
   async findJobById(id: number) {
