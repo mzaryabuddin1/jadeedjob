@@ -51,7 +51,7 @@ let JobApplicationService = class JobApplicationService {
     }
     async apply(data) {
         const job = await this.jobRepo.findOne({
-            where: { id: data.jobId, isActive: true },
+            where: { id: data.jobId },
         });
         if (!job) {
             throw new common_1.BadRequestException('Job does not exist or is not active');
@@ -60,12 +60,17 @@ let JobApplicationService = class JobApplicationService {
             throw new common_1.BadRequestException("You cannot apply to your own (or your page's) job");
         }
         const app = await this.jobAppRepo.manager.transaction(async (manager) => {
-            await manager
+            const locked = await manager
                 .createQueryBuilder(job_entity_1.Job, 'j')
-                .select('j.id')
                 .where('j.id = :id', { id: data.jobId })
                 .setLock('pessimistic_write')
                 .getOne();
+            if (!locked ||
+                locked.status === 'closed' ||
+                locked.status === 'draft' ||
+                !locked.isActive) {
+                throw new common_1.BadRequestException('This job is closed and is not accepting applications');
+            }
             const existing = await manager.findOne(job_application_entity_1.JobApplication, {
                 where: { jobId: data.jobId, applicantId: data.applicantId },
             });

@@ -49,6 +49,7 @@ __decorate([
         summary: 'Apply to a job',
         description: [
             'A user can apply **once** per job (400 `You already applied to this job`), and not to their own job.',
+            'A closed job (or a draft / inactive one) returns 400 `This job is closed and is not accepting applications`. The check and the insert run together, so a late apply cannot land after close.',
             'The job owner is **not** pinged instantly: applications are queued and merged into ONE notification after ~30 seconds,',
             'e.g. `3 people applied to your job "X" (12 total)`. Busy jobs are spaced out (at least 2 min between notifications).',
             "Push/email follow the owner's `notification-settings`. Push `data`: `type=job_application, jobId, jobTitle, title, text, count, totalApplications, applicantIds, applicantNames, applicationId, createdAt, path`.",
@@ -99,6 +100,7 @@ __decorate([
         description: [
             'Only the employer side (job poster, or page owner/admin/editor) can decide; 403 otherwise.',
             'Only a **pending** application can be decided and the decision is **final**.',
+            'Accepting someone does not close the listing, does not change `editedAt`, and still works after `PATCH /job/:id/status` has closed intake. There is no vacancy cap.',
             '**accepted** → the applicant gets a push/email notification (per their notification settings) and **both sides can now rate each other** (`POST /ratings`). **rejected** → no notification.',
             'Push `data` for accepted: `type=application_accepted, applicationId, jobId, jobTitle, title, text, pageName, pageId, createdAt, path` (`path` from env `NOTIFICATION_APPLICATION_ACCEPTED_PATH`, `{id}` = application id, default `/application/{id}`).',
         ].join('\n'),

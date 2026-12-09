@@ -54,7 +54,7 @@ export class JobApplicationService {
 
   async apply(data: { jobId: number; applicantId: number }) {
     const job = await this.jobRepo.findOne({
-      where: { id: data.jobId, isActive: true },
+      where: { id: data.jobId },
     });
 
     if (!job) {
@@ -67,16 +67,26 @@ export class JobApplicationService {
       );
     }
 
-    // One application per user per job. The job row is locked inside a
-    // transaction so two quick taps / parallel requests cannot both pass
-    // the "already applied" check.
+    // Lock the job row together with the insert. A close that commits first
+    // is visible here, so a late application cannot slip in after intake stops.
+    // An existing application is never reactivated.
     const app = await this.jobAppRepo.manager.transaction(async (manager) => {
-      await manager
+      const locked = await manager
         .createQueryBuilder(Job, 'j')
-        .select('j.id')
         .where('j.id = :id', { id: data.jobId })
         .setLock('pessimistic_write')
         .getOne();
+
+      if (
+        !locked ||
+        locked.status === 'closed' ||
+        locked.status === 'draft' ||
+        !locked.isActive
+      ) {
+        throw new BadRequestException(
+          'This job is closed and is not accepting applications',
+        );
+      }
 
       const existing = await manager.findOne(JobApplication, {
         where: { jobId: data.jobId, applicantId: data.applicantId },
@@ -151,6 +161,8 @@ export class JobApplicationService {
    * Employer accepts or rejects a pending application. Final: a decided
    * application cannot be changed. Accepting notifies the applicant and
    * opens up ratings for both sides.
+   * Vacancies are not a cap: accepting does not close the job, does not
+   * change editedAt, and still works after intake is closed.
    */
   async updateStatus(
     id: number,

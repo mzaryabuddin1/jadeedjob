@@ -555,10 +555,7 @@ export class JobService {
 
   async findJobById(id: number) {
     const job = await this.jobRepo.findOne({
-      where: {
-        id,
-        isActive: true,
-      },
+      where: { id },
       relations: ['filters', 'page'],
     });
 
@@ -574,7 +571,10 @@ export class JobService {
   }
 
   async updateJob(id: number, data: any, userId: number) {
-    const job = await this.jobRepo.findOne({ where: { id } });
+    const job = await this.jobRepo.findOne({
+      where: { id },
+      relations: ['filters'],
+    });
 
     if (!job) throw new NotFoundException(`Job with ID ${id} not found`);
 
@@ -670,30 +670,47 @@ export class JobService {
 
     // Never pass location object through .update() — use QueryBuilder raw SQL
     const { location: locRaw, ...scalarPatch } = updatePayload;
-    if (Object.keys(scalarPatch).length) {
-      await this.jobRepo.update({ id }, scalarPatch);
-    }
-    if (locRaw !== undefined) {
-      await this.jobRepo
-        .createQueryBuilder()
-        .update(Job)
-        .set({ location: locRaw })
-        .where('id = :id', { id })
-        .execute();
+    delete scalarPatch.editedAt;
+    delete scalarPatch.status;
+    delete scalarPatch.isActive;
+    delete scalarPatch.createdBy;
+    delete scalarPatch.vacancies;
+
+    const oldFilterIds = (job.filters || []).map((f) => f.id);
+    const newFilterIds = nextFilters?.map((f) => f.id);
+    const filtersChanged =
+      newFilterIds !== undefined && !this.sameIdSet(oldFilterIds, newFilterIds);
+    const locationChanged = this.locationChanged(job.location, data, locationUpdate);
+    const scalarsChanged = this.publicScalarsChanged(job, scalarPatch);
+    const publicChanged = scalarsChanged || locationChanged || filtersChanged;
+
+    // Draft edits, no-op saves, closing, and hiring decisions do not stamp editedAt.
+    if (publicChanged && job.status !== 'draft') {
+      scalarPatch.editedAt = new Date();
     }
 
-    if (nextFilters) {
-      const current = await this.jobRepo.findOne({
-        where: { id },
-        relations: ['filters'],
+    const hasScalar = Object.keys(scalarPatch).length > 0;
+    if (hasScalar || locRaw !== undefined || filtersChanged) {
+      await this.jobRepo.manager.transaction(async (manager) => {
+        if (hasScalar) {
+          await manager.update(Job, { id }, scalarPatch);
+        }
+        if (locRaw !== undefined) {
+          await manager
+            .createQueryBuilder()
+            .update(Job)
+            .set({ location: locRaw })
+            .where('id = :id', { id })
+            .execute();
+        }
+        if (filtersChanged && newFilterIds) {
+          await manager
+            .createQueryBuilder()
+            .relation(Job, 'filters')
+            .of(id)
+            .addAndRemove(newFilterIds, oldFilterIds);
+        }
       });
-      const oldIds = (current?.filters || []).map((f) => f.id);
-      const newIds = nextFilters.map((f) => f.id);
-      await this.jobRepo
-        .createQueryBuilder()
-        .relation(Job, 'filters')
-        .of(id)
-        .addAndRemove(newIds, oldIds);
     }
 
     const updated = await this.jobRepo.findOne({
@@ -707,5 +724,148 @@ export class JobService {
       ...this.jobCategories(updated),
       page: this.slimPage(updated.page),
     };
+  }
+
+  /**
+   * Stop new applications. Does not change editedAt or any application row.
+   * The job row is locked so an apply that has not inserted yet cannot commit after this.
+   */
+  async closeJob(id: number, userId: number) {
+    await this.jobRepo.manager.transaction(async (manager) => {
+      const job = await manager
+        .createQueryBuilder(Job, 'job')
+        .setLock('pessimistic_write')
+        .where('job.id = :id', { id })
+        .getOne();
+      if (!job) throw new NotFoundException(`Job with ID ${id} not found`);
+      await this.assertCanManage(job, userId);
+      if (job.status === 'closed') return;
+
+      await manager.update(Job, { id }, { status: 'closed', isActive: false });
+    });
+
+    return this.findJobById(id);
+  }
+
+  private async assertCanManage(
+    job: { createdBy: number; pageId?: number | null },
+    userId: number,
+  ) {
+    if (job.pageId) {
+      const page = await this.pageRepo.findOne({
+        where: { id: job.pageId },
+        relations: ['members'],
+      });
+      if (!page) throw new BadRequestException('Page not found');
+      const member =
+        page.ownerId === userId
+          ? { role: 'owner' }
+          : page.members.find((m) => m.userId === userId);
+      if (!member || !roleHasPermission(member.role, 'jobs.manage')) {
+        throw new BadRequestException(
+          'You are not allowed to update jobs for this page',
+        );
+      }
+      return;
+    }
+    if (job.createdBy !== userId) {
+      throw new BadRequestException('You are not allowed to update this job');
+    }
+  }
+
+  /** Public posting fields. Closure and hiring are not in this list. */
+  private publicScalarsChanged(job: Job, patch: Record<string, any>) {
+    const fields = [
+      'title',
+      'description',
+      'requirements',
+      'salaryType',
+      'salaryAmount',
+      'currency',
+      'isRemote',
+      'industry',
+      'educationLevel',
+      'experienceRequired',
+      'pageId',
+      'benefits',
+      'shifts',
+      'jobTypes',
+      'languageRequirements',
+      'pictures',
+      'startDate',
+      'endDate',
+    ];
+    return fields.some(
+      (field) =>
+        patch[field] !== undefined &&
+        !this.samePublicValue(field, (job as any)[field], patch[field]),
+    );
+  }
+
+  private samePublicValue(field: string, current: any, next: any) {
+    if (
+      field === 'benefits' ||
+      field === 'shifts' ||
+      field === 'jobTypes' ||
+      field === 'languageRequirements' ||
+      field === 'pictures'
+    ) {
+      return this.sameList(current, next);
+    }
+    if (field === 'startDate' || field === 'endDate') {
+      return this.sameDay(current, next);
+    }
+    if (field === 'salaryAmount') return Number(current) === Number(next);
+    if (field === 'isRemote') return !!current === !!next;
+    if (field === 'pageId') {
+      const a = current == null ? null : Number(current);
+      const b = next == null ? null : Number(next);
+      return a === b;
+    }
+    return this.blank(current) === this.blank(next);
+  }
+
+  private blank(value: any) {
+    if (value == null) return null;
+    const text = String(value).trim();
+    return text === '' ? null : text;
+  }
+
+  private sameList(current: any, next: any) {
+    const norm = (value: any) => {
+      if (value == null) return [];
+      const list = Array.isArray(value) ? value : String(value).split(',');
+      return list.map((item) => String(item).trim()).filter(Boolean);
+    };
+    return JSON.stringify(norm(current)) === JSON.stringify(norm(next));
+  }
+
+  private sameDay(current: any, next: any) {
+    const day = (value: any) => {
+      if (value == null || value === '') return null;
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return String(value);
+      return date.toISOString().slice(0, 10);
+    };
+    return day(current) === day(next);
+  }
+
+  private sameIdSet(current: number[], next: number[]) {
+    if (current.length !== next.length) return false;
+    const a = [...current].sort((x, y) => x - y);
+    const b = [...next].sort((x, y) => x - y);
+    return a.every((id, i) => id === b[i]);
+  }
+
+  private locationChanged(current: Job['location'], data: any, locationUpdate: any) {
+    if (locationUpdate === undefined) return false;
+    if (locationUpdate === null) return current != null;
+    const lat = Number(data.location?.lat);
+    const lng = Number(data.location?.lng);
+    if (!current) return true;
+    return (
+      Math.abs(Number(current.lat) - lat) > 0.000001 ||
+      Math.abs(Number(current.lng) - lng) > 0.000001
+    );
   }
 }

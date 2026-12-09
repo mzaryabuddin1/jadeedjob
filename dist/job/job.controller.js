@@ -152,6 +152,39 @@ const jobBodyProperties = {
         items: { type: 'string' },
     },
 };
+const jobResponseSchema = {
+    type: 'object',
+    properties: {
+        id: { type: 'number', example: 1 },
+        title: { type: 'string', example: 'Warehouse Helper' },
+        description: { type: 'string', nullable: true, example: 'Need helpers for loading' },
+        salaryType: { type: 'string', example: 'daily-wage' },
+        salaryAmount: { type: 'number', example: 1500 },
+        currency: { type: 'string', example: 'PKR' },
+        isRemote: { type: 'boolean', example: false },
+        isActive: {
+            type: 'boolean',
+            example: true,
+            description: 'false after intake is closed, so the job leaves the public list',
+        },
+        status: {
+            type: 'string',
+            enum: ['open', 'closed', 'draft'],
+            example: 'open',
+            description: 'open = published and accepting applicants. closed = intake stopped; the posting stays readable. draft = not published.',
+        },
+        editedAt: {
+            type: 'string',
+            format: 'date-time',
+            nullable: true,
+            example: null,
+            description: 'Null until a published job’s public details actually change. Never copied from updatedAt. An unchanged save, a draft edit, closing, or accepting someone leaves it null.',
+        },
+        filterIds: { type: 'array', items: { type: 'number' }, example: [1, 11] },
+        createdAt: { type: 'string', format: 'date-time' },
+        updatedAt: { type: 'string', format: 'date-time' },
+    },
+};
 let JobController = class JobController {
     constructor(jobService, filesService) {
         this.jobService = jobService;
@@ -177,6 +210,12 @@ let JobController = class JobController {
     }
     async findJob(id) {
         return this.jobService.findJobById(id);
+    }
+    async closeJob(id, body, req) {
+        if (body?.status !== 'closed') {
+            throw new common_1.BadRequestException('status must be "closed"');
+        }
+        return this.jobService.closeJob(id, req.user.id);
     }
     async patchJob(id, files, body, req) {
         const parsed = (0, job_validation_1.parseJobBody)(body);
@@ -228,8 +267,8 @@ __decorate([
     (0, swagger_1.ApiOperation)({
         summary: 'List jobs',
         description: [
-            'Every job includes `filterIds` and `filters` (all categories as `{ id, name, icon }`). `icon` is `{ type: "tabler", name }` or `{ type: "custom", svg }`.',
-            '- **My jobs:** `myjobs=true` → only jobs created by the logged-in user (active + inactive). Each job includes `applicantsCount`.',
+            'Every job includes `filterIds`, `filters` (`{ id, name, icon }`), `status`, and `editedAt` (null until a published job is actually edited).',
+            '- **My jobs:** `myjobs=true` → only jobs created by the logged-in user (active + inactive, including closed). Each job includes `applicantsCount`.',
             '- **Nearby:** send `lat` + `lng` → adds `distance` (meters; null for remote jobs). Add `radiusKm` to limit results to that radius — without it, no radius filter is applied',
             '- **Category:** `filter=11` or `filter=1,11,17` → jobs tagged with any of these',
         ].join('\n'),
@@ -291,19 +330,51 @@ __decorate([
     (0, common_1.Get)(':id'),
     (0, swagger_1.ApiOperation)({
         summary: 'Get job by id',
-        description: 'Response includes `filterIds` and `filters` (`{ id, name, icon }` for every category).',
+        description: 'Readable for open and closed jobs. `editedAt` is null until a published job’s public details actually change. `status` is `open`, `closed`, or `draft`.',
     }),
+    (0, swagger_1.ApiOkResponse)({ schema: jobResponseSchema }),
     __param(0, (0, common_1.Param)('id')),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Number]),
     __metadata("design:returntype", Promise)
 ], JobController.prototype, "findJob", null);
 __decorate([
+    (0, common_1.Patch)(':id/status'),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Close job intake',
+        description: [
+            'Body is `{ "status": "closed" }`.',
+            'Stops new applications. The job stays readable, existing application statuses stay as they are, and `editedAt` is not changed.',
+            'The employer can still message, reject, or accept someone who already applied.',
+        ].join('\n'),
+    }),
+    (0, swagger_1.ApiBody)({
+        schema: {
+            type: 'object',
+            required: ['status'],
+            properties: {
+                status: { type: 'string', enum: ['closed'], example: 'closed' },
+            },
+        },
+    }),
+    (0, swagger_1.ApiOkResponse)({
+        description: 'Same job, now status closed and isActive false. editedAt is unchanged.',
+        schema: jobResponseSchema,
+    }),
+    __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Body)()),
+    __param(2, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Object, Object]),
+    __metadata("design:returntype", Promise)
+], JobController.prototype, "closeJob", null);
+__decorate([
     (0, common_1.Patch)(':id'),
     (0, swagger_1.ApiOperation)({
         summary: 'Update job',
         description: [
-            'Partial update. Same rules as create:',
+            'Partial update. Send only changed fields. There is no editedAt request field.',
+            'If a public detail of a published job actually changes, the server sets `editedAt`. The same values again, a draft edit, closing the job, or accepting someone does not.',
             '- `filterIds` / `filterId` to replace categories',
             '- `isRemote: true` clears requirement for location (sets remote)',
             '- `pictures` files or URLs replace existing (max 4)',
@@ -311,10 +382,16 @@ __decorate([
     }),
     (0, swagger_1.ApiConsumes)('multipart/form-data', 'application/json'),
     (0, swagger_1.ApiBody)({
+        description: 'Send only the fields that changed, for example `{ "salaryAmount": 700 }`. Do not send editedAt or status.',
         schema: {
             type: 'object',
             properties: jobBodyProperties,
+            example: { salaryAmount: 700 },
         },
+    }),
+    (0, swagger_1.ApiOkResponse)({
+        description: 'Updated job. editedAt is set only when a public detail of a published job changed.',
+        schema: jobResponseSchema,
     }),
     (0, common_1.UseInterceptors)((0, platform_express_1.FilesInterceptor)('pictures', 4, picturesMulter)),
     __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),

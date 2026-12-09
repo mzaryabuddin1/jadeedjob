@@ -60,6 +60,8 @@ export declare class JobService {
         experienceRequired: string;
         languageRequirements: string[];
         isActive: boolean;
+        status: "open" | "closed" | "draft";
+        editedAt: Date | null;
         createdAt: Date;
         updatedAt: Date;
         createdBy: number;
@@ -117,6 +119,8 @@ export declare class JobService {
         experienceRequired: string;
         languageRequirements: string[];
         isActive: boolean;
+        status: "open" | "closed" | "draft";
+        editedAt: Date | null;
         createdAt: Date;
         updatedAt: Date;
         createdBy: number;
@@ -161,6 +165,8 @@ export declare class JobService {
         experienceRequired: string;
         languageRequirements: string[];
         isActive: boolean;
+        status: "open" | "closed" | "draft";
+        editedAt: Date | null;
         createdAt: Date;
         updatedAt: Date;
         createdBy: number;
@@ -168,4 +174,58 @@ export declare class JobService {
         applications: import("../job-application/entities/job-application.entity").JobApplication[];
         pageId?: number;
     }>;
+    closeJob(id: number, userId: number): Promise<{
+        page: {
+            id: number;
+            page_name: string;
+            username: string;
+            page_logo: string;
+            is_verified: boolean;
+        };
+        filters: {
+            id: number;
+            name: string;
+            icon: import("src/filter/entities/filter.entity").FilterIcon;
+        }[];
+        filterIds: number[];
+        id: number;
+        title: string;
+        description: string | null;
+        pictures: string[] | null;
+        isRemote: boolean;
+        requirements: string;
+        benefits: string[];
+        shifts: string[];
+        jobTypes: string[];
+        salaryType: string;
+        salaryAmount: number;
+        currency: string;
+        location: {
+            lat: number;
+            lng: number;
+        };
+        startDate: Date;
+        endDate: Date;
+        industry: string;
+        educationLevel: string;
+        experienceRequired: string;
+        languageRequirements: string[];
+        isActive: boolean;
+        status: "open" | "closed" | "draft";
+        editedAt: Date | null;
+        createdAt: Date;
+        updatedAt: Date;
+        createdBy: number;
+        creator: User;
+        applications: import("../job-application/entities/job-application.entity").JobApplication[];
+        pageId?: number;
+    }>;
+    private assertCanManage;
+    private publicScalarsChanged;
+    private samePublicValue;
+    private blank;
+    private sameList;
+    private sameDay;
+    private sameIdSet;
+    private locationChanged;
 }

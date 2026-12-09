@@ -117,6 +117,19 @@ export class Job {
   @Column({ default: true })
   isActive: boolean;
 
+  /**
+   * open = published and accepting applicants.
+   * closed = intake stopped; the posting and existing applications stay.
+   * draft = not published. Editing a draft does not set editedAt.
+   * Existing rows default to open. Closing does not backfill editedAt.
+   */
+  @Column({ type: 'varchar', length: 20, default: 'open' })
+  status: 'open' | 'closed' | 'draft';
+
+  /** First time public details of a published job actually change. Never copied from updatedAt. */
+  @Column({ type: 'datetime', nullable: true, default: null })
+  editedAt: Date | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

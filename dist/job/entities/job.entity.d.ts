@@ -27,6 +27,8 @@ export declare class Job {
     experienceRequired: string;
     languageRequirements: string[];
     isActive: boolean;
+    status: 'open' | 'closed' | 'draft';
+    editedAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
     createdBy: number;

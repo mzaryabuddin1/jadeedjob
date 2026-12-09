@@ -371,10 +371,7 @@ let JobService = JobService_1 = class JobService {
     }
     async findJobById(id) {
         const job = await this.jobRepo.findOne({
-            where: {
-                id,
-                isActive: true,
-            },
+            where: { id },
             relations: ['filters', 'page'],
         });
         if (!job) {
@@ -387,7 +384,10 @@ let JobService = JobService_1 = class JobService {
         };
     }
     async updateJob(id, data, userId) {
-        const job = await this.jobRepo.findOne({ where: { id } });
+        const job = await this.jobRepo.findOne({
+            where: { id },
+            relations: ['filters'],
+        });
         if (!job)
             throw new common_1.NotFoundException(`Job with ID ${id} not found`);
         const effectivePageId = data.pageId !== undefined ? data.pageId : (job.pageId ?? null);
@@ -450,29 +450,42 @@ let JobService = JobService_1 = class JobService {
             nextFilters = await this.resolveJobFilters({ filterIds, filterId });
         }
         const { location: locRaw, ...scalarPatch } = updatePayload;
-        if (Object.keys(scalarPatch).length) {
-            await this.jobRepo.update({ id }, scalarPatch);
+        delete scalarPatch.editedAt;
+        delete scalarPatch.status;
+        delete scalarPatch.isActive;
+        delete scalarPatch.createdBy;
+        delete scalarPatch.vacancies;
+        const oldFilterIds = (job.filters || []).map((f) => f.id);
+        const newFilterIds = nextFilters?.map((f) => f.id);
+        const filtersChanged = newFilterIds !== undefined && !this.sameIdSet(oldFilterIds, newFilterIds);
+        const locationChanged = this.locationChanged(job.location, data, locationUpdate);
+        const scalarsChanged = this.publicScalarsChanged(job, scalarPatch);
+        const publicChanged = scalarsChanged || locationChanged || filtersChanged;
+        if (publicChanged && job.status !== 'draft') {
+            scalarPatch.editedAt = new Date();
         }
-        if (locRaw !== undefined) {
-            await this.jobRepo
-                .createQueryBuilder()
-                .update(job_entity_1.Job)
-                .set({ location: locRaw })
-                .where('id = :id', { id })
-                .execute();
-        }
-        if (nextFilters) {
-            const current = await this.jobRepo.findOne({
-                where: { id },
-                relations: ['filters'],
+        const hasScalar = Object.keys(scalarPatch).length > 0;
+        if (hasScalar || locRaw !== undefined || filtersChanged) {
+            await this.jobRepo.manager.transaction(async (manager) => {
+                if (hasScalar) {
+                    await manager.update(job_entity_1.Job, { id }, scalarPatch);
+                }
+                if (locRaw !== undefined) {
+                    await manager
+                        .createQueryBuilder()
+                        .update(job_entity_1.Job)
+                        .set({ location: locRaw })
+                        .where('id = :id', { id })
+                        .execute();
+                }
+                if (filtersChanged && newFilterIds) {
+                    await manager
+                        .createQueryBuilder()
+                        .relation(job_entity_1.Job, 'filters')
+                        .of(id)
+                        .addAndRemove(newFilterIds, oldFilterIds);
+                }
             });
-            const oldIds = (current?.filters || []).map((f) => f.id);
-            const newIds = nextFilters.map((f) => f.id);
-            await this.jobRepo
-                .createQueryBuilder()
-                .relation(job_entity_1.Job, 'filters')
-                .of(id)
-                .addAndRemove(newIds, oldIds);
         }
         const updated = await this.jobRepo.findOne({
             where: { id },
@@ -485,6 +498,133 @@ let JobService = JobService_1 = class JobService {
             ...this.jobCategories(updated),
             page: this.slimPage(updated.page),
         };
+    }
+    async closeJob(id, userId) {
+        await this.jobRepo.manager.transaction(async (manager) => {
+            const job = await manager
+                .createQueryBuilder(job_entity_1.Job, 'job')
+                .setLock('pessimistic_write')
+                .where('job.id = :id', { id })
+                .getOne();
+            if (!job)
+                throw new common_1.NotFoundException(`Job with ID ${id} not found`);
+            await this.assertCanManage(job, userId);
+            if (job.status === 'closed')
+                return;
+            await manager.update(job_entity_1.Job, { id }, { status: 'closed', isActive: false });
+        });
+        return this.findJobById(id);
+    }
+    async assertCanManage(job, userId) {
+        if (job.pageId) {
+            const page = await this.pageRepo.findOne({
+                where: { id: job.pageId },
+                relations: ['members'],
+            });
+            if (!page)
+                throw new common_1.BadRequestException('Page not found');
+            const member = page.ownerId === userId
+                ? { role: 'owner' }
+                : page.members.find((m) => m.userId === userId);
+            if (!member || !(0, page_permissions_1.roleHasPermission)(member.role, 'jobs.manage')) {
+                throw new common_1.BadRequestException('You are not allowed to update jobs for this page');
+            }
+            return;
+        }
+        if (job.createdBy !== userId) {
+            throw new common_1.BadRequestException('You are not allowed to update this job');
+        }
+    }
+    publicScalarsChanged(job, patch) {
+        const fields = [
+            'title',
+            'description',
+            'requirements',
+            'salaryType',
+            'salaryAmount',
+            'currency',
+            'isRemote',
+            'industry',
+            'educationLevel',
+            'experienceRequired',
+            'pageId',
+            'benefits',
+            'shifts',
+            'jobTypes',
+            'languageRequirements',
+            'pictures',
+            'startDate',
+            'endDate',
+        ];
+        return fields.some((field) => patch[field] !== undefined &&
+            !this.samePublicValue(field, job[field], patch[field]));
+    }
+    samePublicValue(field, current, next) {
+        if (field === 'benefits' ||
+            field === 'shifts' ||
+            field === 'jobTypes' ||
+            field === 'languageRequirements' ||
+            field === 'pictures') {
+            return this.sameList(current, next);
+        }
+        if (field === 'startDate' || field === 'endDate') {
+            return this.sameDay(current, next);
+        }
+        if (field === 'salaryAmount')
+            return Number(current) === Number(next);
+        if (field === 'isRemote')
+            return !!current === !!next;
+        if (field === 'pageId') {
+            const a = current == null ? null : Number(current);
+            const b = next == null ? null : Number(next);
+            return a === b;
+        }
+        return this.blank(current) === this.blank(next);
+    }
+    blank(value) {
+        if (value == null)
+            return null;
+        const text = String(value).trim();
+        return text === '' ? null : text;
+    }
+    sameList(current, next) {
+        const norm = (value) => {
+            if (value == null)
+                return [];
+            const list = Array.isArray(value) ? value : String(value).split(',');
+            return list.map((item) => String(item).trim()).filter(Boolean);
+        };
+        return JSON.stringify(norm(current)) === JSON.stringify(norm(next));
+    }
+    sameDay(current, next) {
+        const day = (value) => {
+            if (value == null || value === '')
+                return null;
+            const date = new Date(value);
+            if (Number.isNaN(date.getTime()))
+                return String(value);
+            return date.toISOString().slice(0, 10);
+        };
+        return day(current) === day(next);
+    }
+    sameIdSet(current, next) {
+        if (current.length !== next.length)
+            return false;
+        const a = [...current].sort((x, y) => x - y);
+        const b = [...next].sort((x, y) => x - y);
+        return a.every((id, i) => id === b[i]);
+    }
+    locationChanged(current, data, locationUpdate) {
+        if (locationUpdate === undefined)
+            return false;
+        if (locationUpdate === null)
+            return current != null;
+        const lat = Number(data.location?.lat);
+        const lng = Number(data.location?.lng);
+        if (!current)
+            return true;
+        return (Math.abs(Number(current.lat) - lat) > 0.000001 ||
+            Math.abs(Number(current.lng) - lng) > 0.000001);
     }
 };
 exports.JobService = JobService;
