@@ -21,6 +21,11 @@ export declare class JobApplicationService {
         totalPages: number;
         currentPage: number;
     }>;
-    getApplicationsByJob(jobId: number, userId: number): Promise<JobApplication[]>;
+    getApplicationsByJob(jobId: number, userId: number, page?: number, limit?: number): Promise<{
+        data: JobApplication[];
+        total: number;
+        totalPages: number;
+        currentPage: number;
+    }>;
     updateStatus(id: number, status: 'accepted' | 'rejected', userId: number): Promise<JobApplication>;
 }

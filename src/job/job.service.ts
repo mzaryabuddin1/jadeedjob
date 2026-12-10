@@ -4,12 +4,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, Brackets } from 'typeorm';
 import { Job } from './entities/job.entity';
 import { User } from '../users/entities/user.entity';
 import { NotificationService } from '../notification/notification.service';
 import { Page } from 'src/pages/entities/page.entity';
 import { roleHasPermission } from 'src/pages/page-permissions';
+import { PAGE_MANAGER_ROLES } from './job-employer.util';
 import { Filter, normalizeFilterIcon } from 'src/filter/entities/filter.entity';
 
 @Injectable()
@@ -457,10 +458,17 @@ export class JobService {
       lat,
       lng,
       myjobs = false,
+      scope,
     } = query;
 
+    if (scope !== undefined && !['all', 'page', 'myposted'].includes(scope)) {
+      throw new BadRequestException('scope must be all, page or myposted');
+    }
+    /** "my jobs" list: `scope` implies it */
+    const mine = myjobs === 'true' || scope !== undefined;
+
     // 🔹 GEO SEARCH (public jobs only)
-    if (lat && lng && myjobs !== 'true') {
+    if (lat && lng && !mine) {
       return this.findNearbyJobs(query);
     }
 
@@ -469,11 +477,27 @@ export class JobService {
       .leftJoinAndSelect('job.page', 'page')
       .leftJoinAndSelect('job.filters', 'filters');
 
-    if (myjobs === 'true') {
+    if (mine) {
       if (!userId) {
         throw new BadRequestException('User not authenticated');
       }
-      qb.andWhere('job.createdBy = :userId', { userId });
+      if (scope === undefined) {
+        // old behaviour: everything I created
+        qb.andWhere('job.createdBy = :userId', { userId });
+      } else {
+        // posted by me as an individual
+        const personal = 'job.pageId IS NULL AND job.createdBy = :userId';
+        // jobs of the pages whose jobs I manage right now, whoever posted them
+        const ofMyPages = `job.pageId IS NOT NULL AND (page.ownerId = :userId OR EXISTS (
+            SELECT 1 FROM page_members pm
+            WHERE pm.pageId = job.pageId AND pm.userId = :userId AND pm.role IN (:...jobRoles)))`;
+        qb.andWhere(
+          new Brackets((b) => {
+            if (scope !== 'page') b.orWhere(`(${personal})`);
+            if (scope !== 'myposted') b.orWhere(`(${ofMyPages})`);
+          }),
+        ).setParameters({ userId, jobRoles: PAGE_MANAGER_ROLES });
+      }
     } else {
       qb.andWhere('job.isActive = true');
     }
@@ -507,7 +531,7 @@ export class JobService {
     const [jobs, total] = await qb.getManyAndCount();
 
     const applicantsByJob =
-      myjobs === 'true' ? await this.applicantCounts(jobs.map((j) => j.id)) : null;
+      mine ? await this.applicantCounts(jobs.map((j) => j.id)) : null;
 
     return {
       data: jobs.map((job) => ({

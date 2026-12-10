@@ -35,8 +35,8 @@ let JobApplicationController = class JobApplicationController {
     async getMyApplications(req, page = 1, limit = 10) {
         return this.jobAppService.getApplicationsByUser(req.user.id, +page, +limit);
     }
-    async getByJob(jobId, req) {
-        return this.jobAppService.getApplicationsByJob(jobId, req.user.id);
+    async getByJob(jobId, req, page = 1, limit = 10) {
+        return this.jobAppService.getApplicationsByJob(jobId, req.user.id, +page, +limit);
     }
     async updateStatus(id, body, req) {
         return this.jobAppService.updateStatus(id, body.status, req.user.id);
@@ -85,12 +85,22 @@ __decorate([
     (0, common_1.Get)('job/:jobId'),
     (0, swagger_1.ApiOperation)({
         summary: 'Applications for a job (employer only)',
-        description: 'Only the employer side may call this: the user who posted the job, or - for a job posted under a page - the page owner / admin / editor (403 otherwise). Applicant objects never include private fields (password hash, FCM tokens, bank details...).',
+        description: 'Only the employer side may call this: the user who posted the job, or - for a job posted under a page - the page owner / admin / editor (403 otherwise). Applicant objects never include private fields (password hash, FCM tokens, bank details...). Paginated, newest first: `{ data, total, totalPages, currentPage }`.',
+    }),
+    (0, swagger_1.ApiQuery)({ name: 'page', required: false, type: Number, example: 1 }),
+    (0, swagger_1.ApiQuery)({
+        name: 'limit',
+        required: false,
+        type: Number,
+        example: 10,
+        description: 'Default 10, max 100',
     }),
     __param(0, (0, common_1.Param)('jobId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Req)()),
+    __param(2, (0, common_1.Query)('page')),
+    __param(3, (0, common_1.Query)('limit')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, Object]),
+    __metadata("design:paramtypes", [Number, Object, Object, Object]),
     __metadata("design:returntype", Promise)
 ], JobApplicationController.prototype, "getByJob", null);
 __decorate([

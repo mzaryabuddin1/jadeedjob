@@ -120,7 +120,9 @@ Relationships to remember:
 - **Response shape** for every job: `filters: [{id,name,icon}]` and
   `filterIds: number[]` (no `filter` / `filterId` any more). Built by
   `jobCategories()`.
-- **`GET /job`** query: `myjobs=true` (own jobs, active+inactive), `filter=1,2`,
+- **`GET /job`** query: `myjobs=true` (own jobs, active+inactive), `scope=myposted|page|all`
+  (my jobs split by poster: personal by me / pages whose jobs I manage now, any poster / both;
+  implies my jobs; without it `myjobs=true` = everything I created), `filter=1,2`,
   `search` (description LIKE), `lat`+`lng`, `radiusKm`, `page`, `limit` (max
   100), `sortBy` (whitelist: id, createdAt, updatedAt, title, salaryAmount,
   startDate, endDate; `distance` only with lat/lng), `sortOrder`.
@@ -323,8 +325,9 @@ edits / reactions, message search, archiving old messages.
 
 - "Employer side" of a job = the poster, or for a page job the page owner /
   member with role owner|admin|editor (`src/job/job-employer.util.ts` ->
-  `isJobEmployer`). Only they may list applicants (`GET /job-application/job/:id`,
-  applicant objects stripped of private fields) and decide applications; they
+  `isJobEmployer`). Only they may list applicants (`GET /job-application/job/:id?page&limit`,
+  paginated `{data,total,totalPages,currentPage}`, default 10, max 100; applicant objects
+  stripped of private fields) and decide applications; they
   also cannot apply to that job.
 - `PATCH /job-application/:id/status {status: accepted|rejected}`: only from
   `pending`, final, atomic (`decidedAt`/`decidedBy` stored). **Accepted ->
@@ -445,9 +448,7 @@ call `notifyUser` (or `NotificationInbox.add`) - the list picks it up with no ot
 
 ## Known issues / not done (as of last verified)
 
-- Authorization gaps: `PATCH /job-application/:id/status` and
-  `GET /job-application/job/:jobId` don't check the caller owns the job;
-  `/files/upload` and `/firebase/*` are public.
+- Authorization gaps: `/files/upload` and `/firebase/*` are public.
 - OTP is a hardcoded dev code (no real SMS/email); OTP store is in-memory.
 - `synchronize: true` in production is risky (use migrations eventually).
 - `JoiValidationPipe` via method-level `@UsePipes` runs per-parameter, so

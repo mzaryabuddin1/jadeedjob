@@ -22,6 +22,7 @@ const user_entity_1 = require("../users/entities/user.entity");
 const notification_service_1 = require("../notification/notification.service");
 const page_entity_1 = require("../pages/entities/page.entity");
 const page_permissions_1 = require("../pages/page-permissions");
+const job_employer_util_1 = require("./job-employer.util");
 const filter_entity_1 = require("../filter/entities/filter.entity");
 let JobService = JobService_1 = class JobService {
     constructor(jobRepo, userRepo, pageRepo, filterRepo, notificationService) {
@@ -296,19 +297,37 @@ let JobService = JobService_1 = class JobService {
         };
     }
     async findJobs(query, userId) {
-        const { filter, page = 1, limit = 10, search, sortBy = 'createdAt', sortOrder = 'DESC', lat, lng, myjobs = false, } = query;
-        if (lat && lng && myjobs !== 'true') {
+        const { filter, page = 1, limit = 10, search, sortBy = 'createdAt', sortOrder = 'DESC', lat, lng, myjobs = false, scope, } = query;
+        if (scope !== undefined && !['all', 'page', 'myposted'].includes(scope)) {
+            throw new common_1.BadRequestException('scope must be all, page or myposted');
+        }
+        const mine = myjobs === 'true' || scope !== undefined;
+        if (lat && lng && !mine) {
             return this.findNearbyJobs(query);
         }
         const qb = this.jobRepo
             .createQueryBuilder('job')
             .leftJoinAndSelect('job.page', 'page')
             .leftJoinAndSelect('job.filters', 'filters');
-        if (myjobs === 'true') {
+        if (mine) {
             if (!userId) {
                 throw new common_1.BadRequestException('User not authenticated');
             }
-            qb.andWhere('job.createdBy = :userId', { userId });
+            if (scope === undefined) {
+                qb.andWhere('job.createdBy = :userId', { userId });
+            }
+            else {
+                const personal = 'job.pageId IS NULL AND job.createdBy = :userId';
+                const ofMyPages = `job.pageId IS NOT NULL AND (page.ownerId = :userId OR EXISTS (
+            SELECT 1 FROM page_members pm
+            WHERE pm.pageId = job.pageId AND pm.userId = :userId AND pm.role IN (:...jobRoles)))`;
+                qb.andWhere(new typeorm_2.Brackets((b) => {
+                    if (scope !== 'page')
+                        b.orWhere(`(${personal})`);
+                    if (scope !== 'myposted')
+                        b.orWhere(`(${ofMyPages})`);
+                })).setParameters({ userId, jobRoles: job_employer_util_1.PAGE_MANAGER_ROLES });
+            }
         }
         else {
             qb.andWhere('job.isActive = true');
@@ -328,7 +347,7 @@ let JobService = JobService_1 = class JobService {
             .take(take)
             .skip((currentPage - 1) * take);
         const [jobs, total] = await qb.getManyAndCount();
-        const applicantsByJob = myjobs === 'true' ? await this.applicantCounts(jobs.map((j) => j.id)) : null;
+        const applicantsByJob = mine ? await this.applicantCounts(jobs.map((j) => j.id)) : null;
         return {
             data: jobs.map((job) => ({
                 ...job,

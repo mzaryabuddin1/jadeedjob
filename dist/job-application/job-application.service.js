@@ -101,7 +101,7 @@ let JobApplicationService = class JobApplicationService {
             currentPage: page,
         };
     }
-    async getApplicationsByJob(jobId, userId) {
+    async getApplicationsByJob(jobId, userId, page = 1, limit = 10) {
         const job = await this.jobRepo.findOne({
             where: { id: jobId },
             select: ['id', 'createdBy', 'pageId'],
@@ -111,17 +111,26 @@ let JobApplicationService = class JobApplicationService {
         if (!(await (0, job_employer_util_1.isJobEmployer)(this.pageRepo, job, userId))) {
             throw new common_1.ForbiddenException('Only the employer can see the applications of this job');
         }
-        const apps = await this.jobAppRepo.find({
+        const currentPage = Math.max(1, Math.floor(page) || 1);
+        const take = Math.min(100, Math.max(1, Math.floor(limit) || 10));
+        const [apps, total] = await this.jobAppRepo.findAndCount({
             where: { jobId },
             relations: ['applicant'],
-            order: { createdAt: 'DESC' },
+            order: { createdAt: 'DESC', id: 'DESC' },
+            skip: (currentPage - 1) * take,
+            take,
         });
         for (const a of apps) {
             for (const field of PRIVATE_USER_FIELDS) {
                 delete a.applicant?.[field];
             }
         }
-        return apps;
+        return {
+            data: apps,
+            total,
+            totalPages: Math.ceil(total / take),
+            currentPage,
+        };
     }
     async updateStatus(id, status, userId) {
         const app = await this.jobAppRepo.findOne({

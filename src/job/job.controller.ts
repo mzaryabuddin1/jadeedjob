@@ -285,11 +285,18 @@ export class JobController {
     description: [
       'Every job includes `filterIds`, `filters` (`{ id, name, icon }`), `status`, and `editedAt` (null until a published job is actually edited).',
       '- **My jobs:** `myjobs=true` → only jobs created by the logged-in user (active + inactive, including closed). Each job includes `applicantsCount`.',
+      '- **My jobs by who posted:** `scope=myposted` (posted by me as an individual), `scope=page` (jobs of the pages whose jobs I manage today - owner / admin / hiring manager - whoever posted them), `scope=all` (both). `scope` already means "my jobs", `myjobs=true` is not needed with it. Without `scope`, `myjobs=true` behaves as before (everything I created).',
       '- **Nearby:** send `lat` + `lng` → adds `distance` (meters; null for remote jobs). Add `radiusKm` to limit results to that radius — without it, no radius filter is applied',
       '- **Category:** `filter=11` or `filter=1,11,17` → jobs tagged with any of these',
     ].join('\n'),
   })
   @ApiQuery({ name: 'myjobs', required: false, type: Boolean, example: true })
+  @ApiQuery({
+    name: 'scope',
+    required: false,
+    enum: ['all', 'page', 'myposted'],
+    description: 'My jobs only, split by who posted them',
+  })
   @ApiQuery({
     name: 'filter',
     required: false,

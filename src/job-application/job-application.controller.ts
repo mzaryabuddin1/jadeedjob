@@ -11,7 +11,7 @@ import {
   UsePipes,
   Query,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags, ApiQuery } from '@nestjs/swagger';
 import { JobApplicationService } from './job-application.service';
 import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { JoiValidationPipe } from 'src/common/pipes/joi-validation.pipe';
@@ -70,10 +70,28 @@ export class JobApplicationController {
   @ApiOperation({
     summary: 'Applications for a job (employer only)',
     description:
-      'Only the employer side may call this: the user who posted the job, or - for a job posted under a page - the page owner / admin / editor (403 otherwise). Applicant objects never include private fields (password hash, FCM tokens, bank details...).',
+      'Only the employer side may call this: the user who posted the job, or - for a job posted under a page - the page owner / admin / editor (403 otherwise). Applicant objects never include private fields (password hash, FCM tokens, bank details...). Paginated, newest first: `{ data, total, totalPages, currentPage }`.',
   })
-  async getByJob(@Param('jobId', ParseIntPipe) jobId: number, @Req() req: any) {
-    return this.jobAppService.getApplicationsByJob(jobId, req.user.id);
+  @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    example: 10,
+    description: 'Default 10, max 100',
+  })
+  async getByJob(
+    @Param('jobId', ParseIntPipe) jobId: number,
+    @Req() req: any,
+    @Query('page') page = 1,
+    @Query('limit') limit = 10,
+  ) {
+    return this.jobAppService.getApplicationsByJob(
+      jobId,
+      req.user.id,
+      +page,
+      +limit,
+    );
   }
 
   @Patch(':id/status')

@@ -129,7 +129,12 @@ export class JobApplicationService {
   }
 
   /** Only the employer side (poster, or page owner/admin/editor) may list applicants */
-  async getApplicationsByJob(jobId: number, userId: number) {
+  async getApplicationsByJob(
+    jobId: number,
+    userId: number,
+    page = 1,
+    limit = 10,
+  ) {
     const job = await this.jobRepo.findOne({
       where: { id: jobId },
       select: ['id', 'createdBy', 'pageId'],
@@ -142,10 +147,16 @@ export class JobApplicationService {
       );
     }
 
-    const apps = await this.jobAppRepo.find({
+    const currentPage = Math.max(1, Math.floor(page) || 1);
+    const take = Math.min(100, Math.max(1, Math.floor(limit) || 10));
+
+    const [apps, total] = await this.jobAppRepo.findAndCount({
       where: { jobId },
       relations: ['applicant'],
-      order: { createdAt: 'DESC' },
+      // id breaks ties, so a row never repeats or goes missing between pages
+      order: { createdAt: 'DESC', id: 'DESC' },
+      skip: (currentPage - 1) * take,
+      take,
     });
 
     // applicant is a full user row - strip anything private
@@ -154,7 +165,12 @@ export class JobApplicationService {
         delete (a.applicant as any)?.[field];
       }
     }
-    return apps;
+    return {
+      data: apps,
+      total,
+      totalPages: Math.ceil(total / take),
+      currentPage,
+    };
   }
 
   /**
