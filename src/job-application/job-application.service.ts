@@ -180,7 +180,8 @@ export class JobApplicationService {
     const bySortKey: Record<string, any> = {
       createdAt: { createdAt: dir },
       decidedAt: { decidedAt: dir },
-      status: { status: dir },
+      // grouped by status (ASC = pending first), newest applicant first inside a group
+      status: { status: dir, createdAt: 'DESC', id: 'DESC' },
       name: { applicant: { firstName: dir, lastName: dir } },
       rating: { applicant: { ratingAverage: dir, ratingCount: dir } },
     };
@@ -189,7 +190,10 @@ export class JobApplicationService {
       where: { jobId, ...(status ? { status } : {}) },
       relations: ['applicant'],
       // id breaks ties, so a row never repeats or goes missing between pages
-      order: { ...bySortKey[sortBy], id: dir },
+      // (key order is sort order, so `id` goes last unless the entry places it)
+      order: bySortKey[sortBy].id
+        ? bySortKey[sortBy]
+        : { ...bySortKey[sortBy], id: dir },
       skip: (currentPage - 1) * take,
       take,
     });
@@ -205,6 +209,29 @@ export class JobApplicationService {
       total,
       totalPages: Math.ceil(total / take),
       currentPage,
+      counts: await this.countByStatus(jobId),
+    };
+  }
+
+  /** tab badges of one job: always all statuses, whatever `status` is selected */
+  private async countByStatus(jobId: number) {
+    const rows = await this.jobAppRepo
+      .createQueryBuilder('app')
+      .select('app.status', 'status')
+      .addSelect('COUNT(*)', 'n')
+      .where('app.jobId = :jobId', { jobId })
+      .groupBy('app.status')
+      .getRawMany();
+    const count = (status: string) =>
+      Number(rows.find((r) => r.status === status)?.n ?? 0);
+    const pending = count('pending');
+    const accepted = count('accepted');
+    const rejected = count('rejected');
+    return {
+      all: pending + accepted + rejected,
+      pending,
+      accepted,
+      rejected,
     };
   }
 

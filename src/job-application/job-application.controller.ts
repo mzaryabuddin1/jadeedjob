@@ -70,7 +70,7 @@ export class JobApplicationController {
   @ApiOperation({
     summary: 'Applications for a job (employer only)',
     description:
-      'Only the employer side may call this: the user who posted the job, or - for a job posted under a page - the page owner / admin / editor (403 otherwise). Applicant objects never include private fields (password hash, FCM tokens, bank details...). Paginated: `{ data, total, totalPages, currentPage }`. Filter with `status` (`total` then counts only that status); sort with `sortBy` + `sortOrder` (default: newest first).',
+      'Only the employer side may call this: the user who posted the job, or - for a job posted under a page - the page owner / admin / editor (403 otherwise). Applicant objects never include private fields (password hash, FCM tokens, bank details...). Paginated: `{ data, total, totalPages, currentPage }`. Filter with `status` (`total` then counts only that status); sort with `sortBy` + `sortOrder` (default: newest first).\n\n`counts: { all, pending, accepted, rejected }` covers the whole job and does not change with `status`, `sortBy` or `page`: use it for tab badges.\n\n**Pending first:** send `sortBy=status&sortOrder=ASC` on EVERY page (pending, then accepted, then rejected; newest applicant first inside each group; ties broken by id, so the order is stable). New applications or an accept / reject move rows between pages: after a decision or a pull-to-refresh load again from `page=1`, and de-duplicate by application `id` when appending pages.',
   })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
   @ApiQuery({

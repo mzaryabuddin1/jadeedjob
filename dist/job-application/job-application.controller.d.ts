@@ -14,6 +14,12 @@ export declare class JobApplicationController {
         total: number;
         totalPages: number;
         currentPage: number;
+        counts: {
+            all: number;
+            pending: number;
+            accepted: number;
+            rejected: number;
+        };
     }>;
     updateStatus(id: number, body: {
         status: 'accepted' | 'rejected';

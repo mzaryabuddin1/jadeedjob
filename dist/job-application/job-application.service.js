@@ -136,14 +136,16 @@ let JobApplicationService = class JobApplicationService {
         const bySortKey = {
             createdAt: { createdAt: dir },
             decidedAt: { decidedAt: dir },
-            status: { status: dir },
+            status: { status: dir, createdAt: 'DESC', id: 'DESC' },
             name: { applicant: { firstName: dir, lastName: dir } },
             rating: { applicant: { ratingAverage: dir, ratingCount: dir } },
         };
         const [apps, total] = await this.jobAppRepo.findAndCount({
             where: { jobId, ...(status ? { status } : {}) },
             relations: ['applicant'],
-            order: { ...bySortKey[sortBy], id: dir },
+            order: bySortKey[sortBy].id
+                ? bySortKey[sortBy]
+                : { ...bySortKey[sortBy], id: dir },
             skip: (currentPage - 1) * take,
             take,
         });
@@ -157,6 +159,26 @@ let JobApplicationService = class JobApplicationService {
             total,
             totalPages: Math.ceil(total / take),
             currentPage,
+            counts: await this.countByStatus(jobId),
+        };
+    }
+    async countByStatus(jobId) {
+        const rows = await this.jobAppRepo
+            .createQueryBuilder('app')
+            .select('app.status', 'status')
+            .addSelect('COUNT(*)', 'n')
+            .where('app.jobId = :jobId', { jobId })
+            .groupBy('app.status')
+            .getRawMany();
+        const count = (status) => Number(rows.find((r) => r.status === status)?.n ?? 0);
+        const pending = count('pending');
+        const accepted = count('accepted');
+        const rejected = count('rejected');
+        return {
+            all: pending + accepted + rejected,
+            pending,
+            accepted,
+            rejected,
         };
     }
     async updateStatus(id, status, userId) {

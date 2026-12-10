@@ -329,7 +329,10 @@ edits / reactions, message search, archiving old messages.
   member with role owner|admin|editor (`src/job/job-employer.util.ts` ->
   `isJobEmployer`). Only they may list applicants (`GET /job-application/job/:id?page&limit`,
   paginated `{data,total,totalPages,currentPage}`, default 10, max 100, `status=pending|accepted|rejected`,
-  `sortBy=createdAt|decidedAt|status|name|rating`, `sortOrder`; applicant objects
+  `sortBy=createdAt|decidedAt|status|name|rating`, `sortOrder`; response also has
+  `counts {all,pending,accepted,rejected}` for the whole job (ignores `status`). Pending-first =
+  `sortBy=status&sortOrder=ASC` on every page (newest first inside a status, id tie-break);
+  offset paging, so the app reloads from page 1 after a decision and de-duplicates by id; applicant objects
   stripped of private fields) and decide applications; they
   also cannot apply to that job.
 - `PATCH /job-application/:id/status {status: accepted|rejected}`: only from

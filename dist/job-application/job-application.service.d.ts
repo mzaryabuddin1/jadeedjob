@@ -30,6 +30,13 @@ export declare class JobApplicationService {
         total: number;
         totalPages: number;
         currentPage: number;
+        counts: {
+            all: number;
+            pending: number;
+            accepted: number;
+            rejected: number;
+        };
     }>;
+    private countByStatus;
     updateStatus(id: number, status: 'accepted' | 'rejected', userId: number): Promise<JobApplication>;
 }
