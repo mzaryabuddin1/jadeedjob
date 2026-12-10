@@ -63,6 +63,10 @@ export class PostComment {
   @JoinColumn({ name: 'userId' })
   user: User;
 
+  /** Set when the member commented as this page. Null for a personal comment. */
+  @Column({ type: 'int', nullable: true })
+  pageId: number | null;
+
   @Column({ type: 'int', nullable: true })
   parentId: number | null;
 

@@ -6,25 +6,40 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { MoreThan, Repository } from 'typeorm';
 import { Page } from './entities/page.entity';
 import { PageMember } from './entities/page-member.entity';
+import { PageInvitation } from './entities/page-invitation.entity';
 import { Job } from 'src/job/entities/job.entity';
 import { User } from 'src/users/entities/user.entity';
 import {
   ASSIGNABLE_ROLES,
+  AssignableRole,
+  CONTENT_ACCESS_VERSION,
+  CONTENT_GRANTS,
+  ContentGrant,
   PAGE_PERMISSIONS,
   PagePermission,
   PageRole,
+  ROLE_LABELS,
   ROLE_PERMISSIONS,
+  canAssignRole,
+  effectiveContentGrants,
+  hasContentGrant,
+  normalizeGrants,
   roleHasPermission,
 } from './page-permissions';
 import {
   CLEARABLE_TEXT_FIELDS,
   CREATE_PAGE_FIELDS,
   EDIT_PAGE_FIELDS,
+  PROFILE_GRANT_FIELDS,
   toPageView,
 } from './page-view';
+import {
+  USERNAME_PATTERN as USER_USERNAME_PATTERN,
+  normalizeUsername,
+} from 'src/users/username.util';
 import { PageVerificationService } from './page-verification.service';
 import { FollowService } from 'src/follow/follow.service';
 import { Post, countContent } from 'src/posts/entities/post.entity';
@@ -62,6 +77,9 @@ export class PagesService {
     @InjectRepository(PageMember)
     private readonly memberRepo: Repository<PageMember>,
 
+    @InjectRepository(PageInvitation)
+    private readonly inviteRepo: Repository<PageInvitation>,
+
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
 
@@ -81,6 +99,14 @@ export class PagesService {
   roleOf(page: Page, userId: number): PageRole | null {
     if (page.ownerId === userId) return 'owner';
     return (page.members || []).find((m) => m.userId === userId)?.role ?? null;
+  }
+
+  /** Grants stored on the membership. Owner and Page admin do not need any. */
+  storedGrants(page: Page, userId: number): ContentGrant[] | null {
+    if (page.ownerId === userId) return null;
+    return (
+      (page.members || []).find((m) => m.userId === userId)?.grants ?? null
+    );
   }
 
   async requirePage(id: number): Promise<Page> {
@@ -107,22 +133,111 @@ export class PagesService {
     return { page, role: role as PageRole };
   }
 
+  /** Content grant, including the grants Owner and Page admin have by role. */
+  async requireContentGrant(
+    pageId: number,
+    userId: number,
+    grant: ContentGrant,
+    action = 'do this',
+  ): Promise<{ page: Page; role: PageRole }> {
+    const page = await this.requirePage(pageId);
+    const role = this.roleOf(page, userId);
+    if (!hasContentGrant(role, this.storedGrants(page, userId), grant)) {
+      throw new ForbiddenException(`Your role on this page cannot ${action}`);
+    }
+    return { page, role: role as PageRole };
+  }
+
+  /**
+   * Exact username for an invitation. Availability-only responses never
+   * include this shape. `match` is null unless Send would be allowed.
+   */
+  async lookupInviteMatch(requesterId: number, raw: string, pageIdRaw: unknown) {
+    const pageId = Number(pageIdRaw);
+    if (!Number.isInteger(pageId) || pageId < 1) {
+      throw new BadRequestException('pageId is required');
+    }
+    const { page } = await this.requirePermission(
+      pageId,
+      requesterId,
+      'members.invite',
+      'invite people',
+    );
+
+    const username = normalizeUsername(String(raw ?? ''));
+    if (!USER_USERNAME_PATTERN.test(username)) return { match: null };
+
+    const user = await this.userRepo.findOne({
+      where: { username },
+      select: [
+        'id',
+        'firstName',
+        'lastName',
+        'username',
+        'profile_photo',
+        'isBanned',
+      ],
+    });
+    if (!user || user.isBanned || user.id === requesterId) return { match: null };
+    if (
+      user.id === page.ownerId ||
+      page.members.some((m) => m.userId === user.id)
+    ) {
+      return { match: null };
+    }
+
+    const pending = await this.inviteRepo.findOne({
+      where: {
+        pageId,
+        invitedUserId: user.id,
+        status: 'pending',
+        expiresAt: MoreThan(new Date()),
+      },
+    });
+    if (pending) return { match: null };
+
+    return {
+      match: {
+        name: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim(),
+        username: user.username,
+        avatar: user.profile_photo ?? null,
+      },
+    };
+  }
+
   /** Roles and what each can do - handy for the "manage access" screen */
   getRoles() {
     return {
+      contentAccessVersion: CONTENT_ACCESS_VERSION,
       assignable: ASSIGNABLE_ROLES,
+      contentGrants: CONTENT_GRANTS,
       roles: Object.fromEntries(
         (Object.keys(ROLE_PERMISSIONS) as PageRole[]).map((r) => [
           r,
-          ROLE_PERMISSIONS[r],
+          {
+            label: ROLE_LABELS[r],
+            permissions: ROLE_PERMISSIONS[r],
+            contentGrants:
+              r === 'owner' || r === 'admin' ? [...CONTENT_GRANTS] : [],
+            optionalGrants:
+              r === 'editor'
+                ? ['comment_as_page']
+                : r === 'content_manager'
+                  ? [...CONTENT_GRANTS]
+                  : [],
+          },
         ]),
       ),
       allPermissions: PAGE_PERMISSIONS,
       rules: [
-        'Only the owner can invite someone as admin or change roles',
-        'An admin can invite and remove editors only',
+        'Only the owner can invite, change, or remove a Page admin',
+        'An owner or Page admin can invite, change, or remove a Hiring manager (editor) or a Content manager',
+        'Content grants are stored on the invitation and apply only when it is accepted',
+        'profile changes the description and logo only. text, photos, and videos are separate publish grants',
+        'comment_as_page is independent and does not grant publishing, inbox, or moderation',
         'The owner cannot be removed, demoted or leave; delete the page instead',
         'Nobody joins without accepting an invitation',
+        'Drafts stay on the device. There is no draft permission and no draft endpoint',
       ],
     };
   }
@@ -236,7 +351,7 @@ export class PagesService {
           .andWhere('m.pageId IN (:...ids)', { ids: pages.map((p) => p.id) })
           .getMany()
       : [];
-    const roleByPage = new Map(memberships.map((m) => [m.pageId, m.role]));
+    const memberByPage = new Map(memberships.map((m) => [m.pageId, m]));
 
     const followed = await this.followService.followedSet(
       userId,
@@ -246,9 +361,13 @@ export class PagesService {
 
     return {
       data: pages.map((p) => {
+        const member = memberByPage.get(p.id);
         const role: PageRole | null =
-          p.ownerId === userId ? 'owner' : (roleByPage.get(p.id) ?? null);
-        return { ...toPageView(p, role), isFollowing: followed.has(p.id) };
+          p.ownerId === userId ? 'owner' : (member?.role ?? null);
+        return {
+          ...toPageView(p, role, role === 'owner' ? null : member?.grants),
+          isFollowing: followed.has(p.id),
+        };
       }),
       total,
       totalPages: Math.ceil(total / take),
@@ -258,23 +377,40 @@ export class PagesService {
 
   async getPageById(id: number, userId: number) {
     const page = await this.requirePage(id);
+    const role = this.roleOf(page, userId);
     return {
-      ...toPageView(page, this.roleOf(page, userId)),
+      ...toPageView(page, role, this.storedGrants(page, userId)),
       isFollowing: await this.followService.isFollowing(userId, 'page', id),
       ...(await countContent(this.postRepo, { pageId: id })),
     };
   }
 
   async updatePage(id: number, data: any, userId: number) {
-    const { page } = await this.requirePermission(
-      id,
-      userId,
-      'page.edit',
-      'edit this page',
-    );
+    const page = await this.requirePage(id);
+    const role = this.roleOf(page, userId);
+    const fullEdit = roleHasPermission(role, 'page.edit');
+    const profileOnly =
+      !fullEdit &&
+      hasContentGrant(role, this.storedGrants(page, userId), 'profile');
+    if (!fullEdit && !profileOnly) {
+      throw new ForbiddenException('Your role on this page cannot edit this page');
+    }
+
+    if (!fullEdit) {
+      const extra = Object.keys(data).filter(
+        (field) =>
+          !(PROFILE_GRANT_FIELDS as readonly string[]).includes(field),
+      );
+      if (extra.length) {
+        throw new ForbiddenException(
+          'This permission can change the description and logo only',
+        );
+      }
+    }
 
     const patch: Record<string, any> = {};
-    for (const field of EDIT_PAGE_FIELDS) {
+    const editable = fullEdit ? EDIT_PAGE_FIELDS : PROFILE_GRANT_FIELDS;
+    for (const field of editable) {
       if (data[field] === undefined) continue;
       if (field === 'page_name') {
         patch.page_name = data.page_name;
@@ -295,7 +431,7 @@ export class PagesService {
       }
     }
 
-    if (data.username !== undefined) {
+    if (fullEdit && data.username !== undefined) {
       const username = String(data.username).trim().toLowerCase();
       if (!username) {
         throw new BadRequestException('Page username cannot be cleared.');
@@ -375,13 +511,15 @@ export class PagesService {
     const rows = members.map((m) => ({
       userId: m.userId,
       role: m.role,
+      grants: m.grants,
       joinedAt: m.createdAt,
     }));
     // older pages may lack the owner's member row
     if (!rows.some((r) => r.userId === page.ownerId)) {
       rows.unshift({
         userId: page.ownerId,
-        role: 'owner',
+        role: 'owner' as PageRole,
+        grants: null,
         joinedAt: page.createdAt,
       });
     }
@@ -389,8 +527,13 @@ export class PagesService {
     return rows
       .map((r) => {
         const u = userById.get(r.userId);
+        const stored = r.userId === page.ownerId ? null : r.grants;
         return {
-          ...r,
+          userId: r.userId,
+          role: r.role,
+          roleLabel: ROLE_LABELS[r.role],
+          grants: effectiveContentGrants(r.role, stored),
+          joinedAt: r.joinedAt,
           isOwner: r.userId === page.ownerId,
           name: `${u?.firstName ?? ''} ${u?.lastName ?? ''}`.trim(),
           username: u?.username ?? null,
@@ -400,38 +543,95 @@ export class PagesService {
       .sort((a, b) => Number(b.isOwner) - Number(a.isOwner));
   }
 
-  /** Only the owner changes roles (promote editor -> admin, demote admin -> editor) */
+  /** Owner changes any assignable role. Page admin changes hiring and content managers only. */
   async changeMemberRole(
     pageId: number,
     targetUserId: number,
-    newRole: 'admin' | 'editor',
+    newRole: AssignableRole,
+    grantsInput: unknown,
     requesterId: number,
   ) {
-    if (!ASSIGNABLE_ROLES.includes(newRole)) {
-      throw new BadRequestException('Role must be admin or editor');
+    if (!(ASSIGNABLE_ROLES as readonly string[]).includes(newRole)) {
+      throw new BadRequestException(
+        'Role must be admin, editor, or content_manager',
+      );
     }
-    const { page } = await this.requirePermission(
+    const { page, role } = await this.requirePermission(
       pageId,
       requesterId,
       'members.change_role',
       'change roles',
     );
+    this.assertCanAssign(role, newRole);
 
     if (targetUserId === page.ownerId) {
       throw new BadRequestException('The owner role cannot be changed');
     }
     const target = page.members.find((m) => m.userId === targetUserId);
     if (!target) throw new NotFoundException('Member not found');
-    if (target.role === newRole) {
-      throw new BadRequestException(`User is already ${newRole}`);
+    if (
+      target.role === 'admin' ||
+      target.role === 'editor' ||
+      target.role === 'content_manager'
+    ) {
+      this.assertCanAssign(role, target.role);
+    }
+    if (target.role === newRole && grantsInput === undefined) {
+      throw new BadRequestException(`User is already ${ROLE_LABELS[newRole]}`);
     }
 
-    await this.memberRepo.update(target.id, { role: newRole });
+    const grants = this.grantsForRole(
+      newRole,
+      grantsInput,
+      grantsInput !== undefined,
+    );
+
+    await this.memberRepo.update(target.id, { role: newRole, grants });
 
     return {
       message: 'Member role updated successfully',
-      data: { pageId, userId: targetUserId, role: newRole },
+      data: {
+        pageId,
+        userId: targetUserId,
+        role: newRole,
+        roleLabel: ROLE_LABELS[newRole],
+        grants: effectiveContentGrants(newRole, grants),
+      },
     };
+  }
+
+  /** Grants to store for a role. Content manager must choose at least one. */
+  grantsForRole(
+    role: AssignableRole,
+    input: unknown,
+    provided: boolean,
+  ): ContentGrant[] | null {
+    if (role === 'admin') return null;
+    const grants = normalizeGrants(input);
+    if (role === 'editor') {
+      if (grants.some((g) => g !== 'comment_as_page')) {
+        throw new BadRequestException(
+          'A Hiring manager can only be given comment_as_page',
+        );
+      }
+      return grants.length ? grants : null;
+    }
+    if (!provided || !grants.length) {
+      throw new BadRequestException(
+        'Choose at least one content permission for a Content manager',
+      );
+    }
+    return grants;
+  }
+
+  assertCanAssign(actor: PageRole, target: AssignableRole) {
+    if (!canAssignRole(actor, target)) {
+      throw new ForbiddenException(
+        actor === 'admin'
+          ? 'A Page admin can manage Hiring managers and Content managers only'
+          : 'Your role on this page cannot manage that role',
+      );
+    }
   }
 
   /** Owner removes anybody (not themself); an admin removes editors only */
@@ -457,8 +657,12 @@ export class PagesService {
     const target = page.members.find((m) => m.userId === targetUserId);
     if (!target) throw new NotFoundException('Member not found');
 
-    if (role === 'admin' && target.role !== 'editor') {
-      throw new ForbiddenException('An admin can remove editors only');
+    if (
+      target.role === 'admin' ||
+      target.role === 'editor' ||
+      target.role === 'content_manager'
+    ) {
+      this.assertCanAssign(role, target.role);
     }
 
     await this.memberRepo.delete(target.id);

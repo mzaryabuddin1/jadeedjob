@@ -9,6 +9,7 @@ import { UsersService } from './users.service';
 import { UsersController } from './users.controller';
 import { AuthModule } from 'src/auth/auth.module';
 import { FirebaseModule } from 'src/firebase/firebase.module';
+import { PagesModule } from 'src/pages/pages.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { FirebaseModule } from 'src/firebase/firebase.module';
     ]),
     forwardRef(() => AuthModule),
     FirebaseModule,
+    PagesModule,
   ],
   controllers: [UsersController],
   providers: [UsersService],

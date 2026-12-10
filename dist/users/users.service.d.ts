@@ -21,7 +21,7 @@ export declare class UsersService {
         nextChangeAt: Date;
         cooldownDays: number;
     }>;
-    checkUsernameAvailable(userId: number, raw: string): Promise<{
+    checkUsernameAvailable(userId: number, raw: string, purpose?: 'claim_username'): Promise<{
         username: string;
         valid: boolean;
         available: boolean;
@@ -30,7 +30,6 @@ export declare class UsersService {
         username: string;
         valid: boolean;
         available: boolean;
-        reason?: undefined;
     }>;
     changeUsername(userId: number, raw: string): Promise<{
         message: string;

@@ -1,31 +1,68 @@
 /**
- * Page roles and what each role may do. This is the ONLY place that decides
- * page access - controllers/services ask `roleHasPermission(role, permission)`.
+ * Page roles and what each role may do. Controllers ask
+ * `roleHasPermission(role, permission)` for role access, and
+ * `hasContentGrant(role, grants, grant)` for content.
  *
- * Extra rules that a flat list cannot express (enforced in PagesService):
- * - only the owner can invite/promote someone to `admin` or change roles;
- *   an admin can invite and remove `editor`s only
- * - the owner can never be removed, demoted or leave (delete the page instead)
+ * Content grants are stored on the invitation and copied onto the member
+ * only when that invitation is accepted. Owner and Page admin already have
+ * every content grant. Hiring manager (`editor`) and Content manager only
+ * have the grants stored for them.
+ *
+ * Extra rules enforced in the page services:
+ * - only the owner can invite, change, or remove a Page admin
+ * - an owner or Page admin can invite, change, or remove a Hiring manager
+ *   (`editor`) or a Content manager
+ * - the owner can never be removed, demoted, or leave
  */
-export const PAGE_ROLES = ['owner', 'admin', 'editor'] as const;
+export const PAGE_ROLES = [
+  'owner',
+  'admin',
+  'editor',
+  'content_manager',
+] as const;
 export type PageRole = (typeof PAGE_ROLES)[number];
 
-/** Roles that can be handed out (the owner role is not transferable here) */
-export const ASSIGNABLE_ROLES: PageRole[] = ['admin', 'editor'];
+/** Roles that can be handed out. The owner role is not transferable. */
+export const ASSIGNABLE_ROLES = ['admin', 'editor', 'content_manager'] as const;
+export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
+
+export const ROLE_LABELS: Record<PageRole, string> = {
+  owner: 'Owner',
+  admin: 'Page admin',
+  editor: 'Hiring manager',
+  content_manager: 'Content manager',
+};
+
+/**
+ * Publishing and profile limits. `comment_as_page` is independent: it does
+ * not include publishing, inbox, or moderation.
+ * `profile` is the description and logo only.
+ */
+export const CONTENT_GRANTS = [
+  'profile',
+  'text',
+  'photos',
+  'videos',
+  'comment_as_page',
+] as const;
+export type ContentGrant = (typeof CONTENT_GRANTS)[number];
+
+/** Returned once grant checks are enforced, so the app can enable Send and content tools. */
+export const CONTENT_ACCESS_VERSION = 2;
 
 export const PAGE_PERMISSIONS = [
-  'page.edit', // edit profile fields, logo, contact, social links
+  'page.edit',
   'page.delete',
   'members.view',
-  'members.invite', // send / cancel invitations
+  'members.invite',
   'members.remove',
   'members.change_role',
-  'jobs.manage', // post / edit jobs under the page
-  'applications.manage', // view applicants, accept / reject
-  'ratings.give', // rate applicants on behalf of the page
-  'posts.manage', // publish / edit / delete posts and reels as the page
-  'analytics.view', // performance numbers of the page's posts and reels
-  'verification.submit', // send documents to get the verified tick
+  'jobs.manage',
+  'applications.manage',
+  'ratings.give',
+  'posts.manage',
+  'analytics.view',
+  'verification.submit',
   'verification.view',
 ] as const;
 export type PagePermission = (typeof PAGE_PERMISSIONS)[number];
@@ -37,6 +74,7 @@ export const ROLE_PERMISSIONS: Record<PageRole, readonly PagePermission[]> = {
     'members.view',
     'members.invite',
     'members.remove',
+    'members.change_role',
     'jobs.manage',
     'applications.manage',
     'ratings.give',
@@ -50,8 +88,8 @@ export const ROLE_PERMISSIONS: Record<PageRole, readonly PagePermission[]> = {
     'jobs.manage',
     'applications.manage',
     'ratings.give',
-    'posts.manage',
   ],
+  content_manager: ['members.view'],
 };
 
 export function roleHasPermission(
@@ -65,4 +103,55 @@ export function roleHasPermission(
 
 export function rolesWith(permission: PagePermission): PageRole[] {
   return PAGE_ROLES.filter((r) => ROLE_PERMISSIONS[r].includes(permission));
+}
+
+export function normalizeGrants(input: unknown): ContentGrant[] {
+  if (!Array.isArray(input)) return [];
+  const wanted = new Set(
+    input.filter((g): g is ContentGrant =>
+      (CONTENT_GRANTS as readonly string[]).includes(g),
+    ),
+  );
+  return CONTENT_GRANTS.filter((g) => wanted.has(g));
+}
+
+/** Grants that actually apply. Role defaults are not stored. */
+export function effectiveContentGrants(
+  role: string | null | undefined,
+  stored: ContentGrant[] | null | undefined,
+): ContentGrant[] {
+  if (role === 'owner' || role === 'admin') return [...CONTENT_GRANTS];
+  const grants = normalizeGrants(stored);
+  if (role === 'content_manager') return grants;
+  if (role === 'editor') return grants.filter((g) => g === 'comment_as_page');
+  return [];
+}
+
+export function hasContentGrant(
+  role: string | null | undefined,
+  stored: ContentGrant[] | null | undefined,
+  grant: ContentGrant,
+): boolean {
+  return effectiveContentGrants(role, stored).includes(grant);
+}
+
+export function effectivePermissions(
+  role: PageRole,
+  stored: ContentGrant[] | null | undefined,
+): string[] {
+  const base = PAGE_PERMISSIONS.filter((p) => roleHasPermission(role, p));
+  const content = effectiveContentGrants(role, stored).map(
+    (g) => `content.${g}`,
+  );
+  return [...base, ...content];
+}
+
+/** Owner assigns any role. Page admin assigns Hiring manager and Content manager only. */
+export function canAssignRole(
+  actor: PageRole | null | undefined,
+  target: AssignableRole,
+): boolean {
+  if (actor === 'owner') return true;
+  if (actor === 'admin') return target === 'editor' || target === 'content_manager';
+  return false;
 }

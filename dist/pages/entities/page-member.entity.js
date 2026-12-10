@@ -39,12 +39,13 @@ __decorate([
     __metadata("design:type", user_entity_1.User)
 ], PageMember.prototype, "user", void 0);
 __decorate([
-    (0, typeorm_1.Column)({
-        type: 'enum',
-        enum: ['owner', 'admin', 'editor'],
-    }),
+    (0, typeorm_1.Column)({ type: 'varchar', length: 20 }),
     __metadata("design:type", String)
 ], PageMember.prototype, "role", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'simple-json', nullable: true }),
+    __metadata("design:type", Array)
+], PageMember.prototype, "grants", void 0);
 __decorate([
     (0, typeorm_1.CreateDateColumn)(),
     __metadata("design:type", Date)

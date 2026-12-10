@@ -26,6 +26,7 @@ import { PostEngagementService } from './post-engagement.service';
 const commentSchema = Joi.object({
   text: Joi.string().trim().min(1).max(1000).required(),
   parentId: Joi.number().integer().positive(),
+  pageId: Joi.number().integer().positive(),
 });
 
 const shareSchema = Joi.object({
@@ -95,8 +96,11 @@ export class PostEngagementController {
   @Post('posts/:id/comments')
   @ApiOperation({
     summary: 'Comment on a post / reel, or reply to a comment',
-    description:
-      'Text 1-1000 characters. Send `parentId` to reply; replies are one level deep (a reply to a reply attaches to the top comment). The author / the replied person is notified in a batch.',
+    description: [
+      'Text 1-1000 characters. Send `parentId` to reply; replies are one level deep (a reply to a reply attaches to the top comment).',
+      'Send `pageId` to comment as that business. This needs `comment_as_page` only. It does not grant publishing, inbox, or moderation, and it works on another page’s public posts and reels.',
+      'The response includes `page` when the comment was made as a business, including on replies.',
+    ].join('\n'),
   })
   @ApiBody({
     schema: {
@@ -105,6 +109,11 @@ export class PostEngagementController {
       properties: {
         text: { type: 'string', example: 'Is this job still open?' },
         parentId: { type: 'number', example: 7 },
+        pageId: {
+          type: 'number',
+          example: 2,
+          description: 'Comment as this page. Requires comment_as_page.',
+        },
       },
     },
   })
@@ -113,7 +122,13 @@ export class PostEngagementController {
     @Body(new JoiValidationPipe(commentSchema)) body: any,
     @Req() req: any,
   ) {
-    return this.engagement.comment(req.user.id, id, body.text, body.parentId);
+    return this.engagement.comment(
+      req.user.id,
+      id,
+      body.text,
+      body.parentId,
+      body.pageId,
+    );
   }
 
   @Get('posts/:id/comments')
@@ -154,7 +169,7 @@ export class PostEngagementController {
   @ApiOperation({
     summary: 'Delete a comment',
     description:
-      "Allowed for the comment's author, the post's author and page owner/admin/editor. Deleting a top comment removes its replies too.",
+      "Allowed for the comment's author, or the page owner / Page admin (moderation). `comment_as_page` cannot delete someone else's comment. Deleting a top comment removes its replies too.",
   })
   deleteComment(
     @Param('commentId', ParseIntPipe) commentId: number,

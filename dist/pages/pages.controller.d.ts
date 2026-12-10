@@ -7,9 +7,16 @@ export declare class PagesController {
     private readonly verification;
     constructor(pagesService: PagesService, invitations: PageInvitationsService, verification: PageVerificationService);
     roles(): {
-        assignable: ("owner" | "admin" | "editor")[];
+        contentAccessVersion: number;
+        assignable: readonly ["admin", "editor", "content_manager"];
+        contentGrants: readonly ["profile", "text", "photos", "videos", "comment_as_page"];
         roles: {
-            [k: string]: readonly ("page.edit" | "page.delete" | "members.view" | "members.invite" | "members.remove" | "members.change_role" | "jobs.manage" | "applications.manage" | "ratings.give" | "posts.manage" | "analytics.view" | "verification.submit" | "verification.view")[];
+            [k: string]: {
+                label: string;
+                permissions: readonly ("page.edit" | "page.delete" | "members.view" | "members.invite" | "members.remove" | "members.change_role" | "jobs.manage" | "applications.manage" | "ratings.give" | "posts.manage" | "analytics.view" | "verification.submit" | "verification.view")[];
+                contentGrants: ("text" | "profile" | "photos" | "videos" | "comment_as_page")[];
+                optionalGrants: string[];
+            };
         };
         allPermissions: readonly ["page.edit", "page.delete", "members.view", "members.invite", "members.remove", "members.change_role", "jobs.manage", "applications.manage", "ratings.give", "posts.manage", "analytics.view", "verification.submit", "verification.view"];
         rules: string[];
@@ -17,7 +24,9 @@ export declare class PagesController {
     myInvitations(req: any): Promise<{
         id: number;
         status: import("./entities/page-invitation.entity").InvitationStatus;
-        role: "admin" | "editor";
+        role: "admin" | "editor" | "content_manager";
+        roleLabel: string;
+        grants: ("text" | "profile" | "photos" | "videos" | "comment_as_page")[];
         expiresAt: Date;
         createdAt: Date;
         page: {
@@ -42,7 +51,9 @@ export declare class PagesController {
         message: string;
         data: {
             pageId: number;
-            role: "admin" | "editor";
+            role: "admin" | "editor" | "content_manager";
+            roleLabel: string;
+            grants: ("text" | "profile" | "photos" | "videos" | "comment_as_page")[];
         };
     }>;
     declineInvitation(invitationId: number, req: any): Promise<{
@@ -81,20 +92,24 @@ export declare class PagesController {
         message: string;
     }>;
     members(pageId: number, req: any): Promise<{
+        userId: number;
+        role: "owner" | "admin" | "editor" | "content_manager";
+        roleLabel: string;
+        grants: ("text" | "profile" | "photos" | "videos" | "comment_as_page")[];
+        joinedAt: Date;
         isOwner: boolean;
         name: string;
         username: string;
         profile_photo: string;
-        userId: number;
-        role: "owner" | "admin" | "editor";
-        joinedAt: Date;
     }[]>;
     addMember(pageId: number, body: any, req: any): Promise<{
         message: string;
         data: {
             id: number;
             status: import("./entities/page-invitation.entity").InvitationStatus;
-            role: "admin" | "editor";
+            role: "admin" | "editor" | "content_manager";
+            roleLabel: string;
+            grants: ("text" | "profile" | "photos" | "videos" | "comment_as_page")[];
             expiresAt: Date;
             createdAt: Date;
             page: {
@@ -121,7 +136,9 @@ export declare class PagesController {
         data: {
             pageId: number;
             userId: number;
-            role: "admin" | "editor";
+            role: "admin" | "editor" | "content_manager";
+            roleLabel: string;
+            grants: ("text" | "profile" | "photos" | "videos" | "comment_as_page")[];
         };
     }>;
     leave(pageId: number, req: any): Promise<{
@@ -135,7 +152,9 @@ export declare class PagesController {
         data: {
             id: number;
             status: import("./entities/page-invitation.entity").InvitationStatus;
-            role: "admin" | "editor";
+            role: "admin" | "editor" | "content_manager";
+            roleLabel: string;
+            grants: ("text" | "profile" | "photos" | "videos" | "comment_as_page")[];
             expiresAt: Date;
             createdAt: Date;
             page: {
@@ -160,7 +179,9 @@ export declare class PagesController {
     pageInvitations(pageId: number, req: any): Promise<{
         id: number;
         status: import("./entities/page-invitation.entity").InvitationStatus;
-        role: "admin" | "editor";
+        role: "admin" | "editor" | "content_manager";
+        roleLabel: string;
+        grants: ("text" | "profile" | "photos" | "videos" | "comment_as_page")[];
         expiresAt: Date;
         createdAt: Date;
         page: {

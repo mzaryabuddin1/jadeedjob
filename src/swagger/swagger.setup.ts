@@ -55,15 +55,16 @@ export function setupSwagger(app: INestApplication) {
         '### Social: profile, follow, posts & reels, discover',
         '**Profile** (LinkedIn style): `GET|PATCH /users/me/profile` (headline, about, skills, links, open to work) and `POST|PATCH|DELETE /users/me/experience|education|certifications`. Anyone\'s public profile: `GET /users/:id/profile` (never shows contact details or documents).',
         '**Follow** users and pages: `POST|DELETE /users/:id/follow`, `/pages/:id/follow`; lists `GET /users/:id/followers|following`, `/pages/:id/followers` (cursor paging).',
-        '**Posts & reels** are one thing with a `kind`. Upload files with `POST /media/upload`, then publish with `POST /posts` (as yourself, or as a page with `pageId`; tag a job with `jobId`; `#hashtags` become searchable). Feeds: `GET /posts/feed` (people/pages I follow), `GET /reels/feed` (discover reels), `GET /users/:id/posts`, `GET /pages/:id/posts`.',
-        '**Engagement**: `POST|DELETE /posts/:id/like`, `POST /posts/:id/comments` (+ replies), `POST /posts/:id/share`. Likes/comments/follows notify the owner **in batches** ("Ali and 4 others liked your reel"), never one push each.',
+        '**Posts & reels** are one thing with a `kind`. Upload files with `POST /media/upload`, then publish with `POST /posts` (as yourself, or as a page with `pageId`; tag a job with `jobId`; `#hashtags` become searchable). A page publish needs the grant for the format: `text`, `photos`, or `videos`. Editing checks the grant again when media changes that format. Drafts stay on the device. Feeds: `GET /posts/feed`, `GET /reels/feed`, `GET /users/:id/posts`, `GET /pages/:id/posts`.',
+        '**Engagement**: `POST|DELETE /posts/:id/like`, `POST /posts/:id/comments` (+ replies), `POST /posts/:id/share`. Send `pageId` on a comment to speak as that business (`comment_as_page` only; the acting page is returned on the comment and its replies). Likes/comments/follows notify the owner **in batches** ("Ali and 4 others liked your reel"), never one push each.',
         '**Analytics**: the app reports `POST /posts/events` (batched impressions/views); owners read `GET /posts/:id/analytics` and `GET /analytics/overview` (page: `?pageId=`).',
         '**Discover**: `GET /discover/home`, `/discover/search`, `/discover/users|pages|posts|reels|hashtags`.',
         '',
         '### Pages (company profiles)',
         'A **page** is the company profile on JobsLoot. Anyone can create one (`POST /pages`) and becomes its **owner**; jobs can be posted under the page (`pageId`) or individually.',
-        '**Roles** (`GET /pages/roles`): `owner` (everything), `admin` (edit page, invite/remove editors, jobs, applications, verification), `editor` (jobs + applications). Only the owner invites admins or changes roles.',
-        '**Giving access = invitation**: `POST /pages/:pageId/invitations` (userId or username + role). The invited user gets a notification and must **accept** (`POST /pages/invitations/:id/accept`) - nobody is added without consent. `GET /pages/invitations/me` lists mine.',
+        '**Roles** (`GET /pages/roles`): `owner` (Owner), `admin` (Page admin), `editor` (Hiring manager: jobs and applications), `content_manager` (only the grants on their invitation). Only the owner manages Page admins. Owners and Page admins manage Hiring managers and Content managers.',
+        '**Content grants**: `profile` (description and logo only), `text`, `photos`, `videos`, and independent `comment_as_page`. They are stored on the invitation and applied only on acceptance. Page detail and `GET /pages?mine=true` return effective permissions and `contentAccessVersion: 2`.',
+        '**Giving access = invitation**: `POST /pages/:pageId/invitations` (userId or username + role + grants). Look up the person with `GET /users/username-available?purpose=invite_member&pageId=`. The invited user must **accept** (`POST /pages/invitations/:id/accept`). `GET /pages/invitations/me` lists mine.',
         '**Verified tick**: owner/admin uploads company documents (`POST /pages/:pageId/verification`, multipart). Documents are stored privately; staff review them at `/page-verification-admin.html` (needs `ADMIN_API_KEY`) and approved pages get `is_verified: true` (also shown in job responses).',
         'Public page view hides private business details (registration/tax numbers, representative, documents); owner/admin see them.',
         '',
@@ -75,7 +76,8 @@ export function setupSwagger(app: INestApplication) {
         '### Username',
         'Auto-generated at registration (first + last name + random string, e.g. `alikhan_k3f9a`), unique per user (also for Google/Facebook signups).',
         '`GET /users/me/username` — current name + `canChangeNow` / `nextChangeAt`. `PATCH /users/me/username` — **first change is instant, then once every 7 days**.',
-        '`GET /users/username-available?username=` — validity + availability check.',
+        '`GET /users/username-available?username=` — original availability response when `purpose` is omitted (no `match`, so it cannot enable Send).',
+        '`purpose=claim_username` returns availability only, never account details. `purpose=invite_member` requires `pageId` and returns `{ match: { name, username, avatar } }` or `{ match: null }`.',
         '',
         '### Notifications (new job)',
         'Settings: `GET|PATCH /users/me/notification-settings` → `{ push, email }` (defaults `push: true`, `email: false`).',
@@ -110,7 +112,7 @@ export function setupSwagger(app: INestApplication) {
     .addTag('Job Applications', 'Apply & manage applications')
     .addTag(
       'Pages',
-      'Business pages: registration, unique username, roles, invitations, private verification',
+      'Business pages: Owner, Page admin, Hiring manager, Content manager grants, invitations, private verification',
     )
     .addTag('Profile', 'LinkedIn-style profile: headline, about, experience, education, certifications')
     .addTag('Follow', 'Follow users and pages, followers / following lists')

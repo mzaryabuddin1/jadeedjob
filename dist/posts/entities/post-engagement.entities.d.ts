@@ -14,6 +14,7 @@ export declare class PostComment {
     post: Post;
     userId: number;
     user: User;
+    pageId: number | null;
     parentId: number | null;
     text: string;
     repliesCount: number;

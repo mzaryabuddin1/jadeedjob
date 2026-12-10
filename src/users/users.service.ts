@@ -128,21 +128,41 @@ export class UsersService {
     };
   }
 
-  async checkUsernameAvailable(userId: number, raw: string) {
+  async checkUsernameAvailable(
+    userId: number,
+    raw: string,
+    purpose?: 'claim_username',
+  ) {
     const username = normalizeUsername(raw);
     if (!USERNAME_PATTERN.test(username)) {
-      return {
+      const invalid = {
         username,
         valid: false,
         available: false,
         reason: USERNAME_RULES_TEXT,
       };
+      if (purpose === 'claim_username') {
+        return {
+          username: invalid.username,
+          valid: invalid.valid,
+          available: invalid.available,
+          reason: invalid.reason,
+        };
+      }
+      return invalid;
     }
 
     const owner = await this.userRepo.findOne({
       where: { username },
       select: ['id'],
     });
+    if (purpose === 'claim_username') {
+      return {
+        username,
+        valid: true,
+        available: !owner,
+      };
+    }
     if (owner?.id === userId) {
       return {
         username,

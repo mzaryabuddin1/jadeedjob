@@ -1,8 +1,11 @@
 import { Page } from './entities/page.entity';
 import {
-  PAGE_PERMISSIONS,
-  PagePermission,
+  CONTENT_ACCESS_VERSION,
+  ContentGrant,
   PageRole,
+  ROLE_LABELS,
+  effectiveContentGrants,
+  effectivePermissions,
   roleHasPermission,
 } from './page-permissions';
 
@@ -50,7 +53,11 @@ const PRIVATE_FIELDS = ['ownerId', 'verification_status'] as const;
  * Tax IDs, representative details, and verification documents are never here.
  * Also tells the viewer their own role and permissions.
  */
-export function toPageView(page: Page, role: PageRole | null) {
+export function toPageView(
+  page: Page,
+  role: PageRole | null,
+  storedGrants: ContentGrant[] | null = null,
+) {
   const view: Record<string, any> = {};
   for (const f of PUBLIC_FIELDS) view[f] = (page as any)[f];
 
@@ -59,14 +66,17 @@ export function toPageView(page: Page, role: PageRole | null) {
   }
 
   view.myRole = role;
+  view.roleLabel = role ? ROLE_LABELS[role] : null;
   view.association = role ?? 'public'; // kept for older app builds
-  view.permissions = role ? permissionsOf(role) : [];
+  view.permissions = role ? effectivePermissions(role, storedGrants) : [];
+  view.contentGrants = role ? effectiveContentGrants(role, storedGrants) : [];
+  // Present only for someone who manages the page, and only once enforcement is live.
+  if (role) view.contentAccessVersion = CONTENT_ACCESS_VERSION;
   return view;
 }
 
-export function permissionsOf(role: PageRole): PagePermission[] {
-  return PAGE_PERMISSIONS.filter((p) => roleHasPermission(role, p));
-}
+/** Description and logo. A profile grant cannot change the rest of the page. */
+export const PROFILE_GRANT_FIELDS = ['page_description', 'page_logo'] as const;
 
 /** Fields accepted on POST /pages. Username is required and handled separately. */
 export const CREATE_PAGE_FIELDS = [

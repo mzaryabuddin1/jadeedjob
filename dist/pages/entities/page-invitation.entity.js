@@ -37,9 +37,13 @@ __decorate([
     __metadata("design:type", Number)
 ], PageInvitation.prototype, "invitedBy", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ type: 'varchar', length: 10 }),
+    (0, typeorm_1.Column)({ type: 'varchar', length: 20 }),
     __metadata("design:type", String)
 ], PageInvitation.prototype, "role", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'simple-json', nullable: true }),
+    __metadata("design:type", Array)
+], PageInvitation.prototype, "grants", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: 'varchar', length: 10, default: 'pending' }),
     __metadata("design:type", String)

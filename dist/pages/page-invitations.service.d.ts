@@ -4,6 +4,7 @@ import { PageMember } from './entities/page-member.entity';
 import { PageInvitation } from './entities/page-invitation.entity';
 import { User } from 'src/users/entities/user.entity';
 import { NotificationService } from 'src/notification/notification.service';
+import { AssignableRole } from './page-permissions';
 import { PagesService } from './pages.service';
 export declare class PageInvitationsService {
     private readonly inviteRepo;
@@ -18,12 +19,15 @@ export declare class PageInvitationsService {
     invite(pageId: number, requesterId: number, target: {
         userId?: number;
         username?: string;
-    }, role: 'admin' | 'editor'): Promise<{
+        grants?: unknown;
+    }, role: AssignableRole): Promise<{
         message: string;
         data: {
             id: number;
             status: import("./entities/page-invitation.entity").InvitationStatus;
-            role: "admin" | "editor";
+            role: "admin" | "editor" | "content_manager";
+            roleLabel: string;
+            grants: ("text" | "profile" | "photos" | "videos" | "comment_as_page")[];
             expiresAt: Date;
             createdAt: Date;
             page: {
@@ -48,7 +52,9 @@ export declare class PageInvitationsService {
     listForPage(pageId: number, requesterId: number): Promise<{
         id: number;
         status: import("./entities/page-invitation.entity").InvitationStatus;
-        role: "admin" | "editor";
+        role: "admin" | "editor" | "content_manager";
+        roleLabel: string;
+        grants: ("text" | "profile" | "photos" | "videos" | "comment_as_page")[];
         expiresAt: Date;
         createdAt: Date;
         page: {
@@ -75,7 +81,9 @@ export declare class PageInvitationsService {
     listMine(userId: number): Promise<{
         id: number;
         status: import("./entities/page-invitation.entity").InvitationStatus;
-        role: "admin" | "editor";
+        role: "admin" | "editor" | "content_manager";
+        roleLabel: string;
+        grants: ("text" | "profile" | "photos" | "videos" | "comment_as_page")[];
         expiresAt: Date;
         createdAt: Date;
         page: {
@@ -100,7 +108,9 @@ export declare class PageInvitationsService {
         message: string;
         data: {
             pageId: number;
-            role: "admin" | "editor";
+            role: "admin" | "editor" | "content_manager";
+            roleLabel: string;
+            grants: ("text" | "profile" | "photos" | "videos" | "comment_as_page")[];
         };
     }>;
     decline(invitationId: number, userId: number): Promise<{

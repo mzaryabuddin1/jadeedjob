@@ -26,6 +26,7 @@ const post_engagement_service_1 = require("./post-engagement.service");
 const commentSchema = joi_1.default.object({
     text: joi_1.default.string().trim().min(1).max(1000).required(),
     parentId: joi_1.default.number().integer().positive(),
+    pageId: joi_1.default.number().integer().positive(),
 });
 const shareSchema = joi_1.default.object({
     channel: joi_1.default.string().valid('link', 'chat', 'external'),
@@ -60,7 +61,7 @@ let PostEngagementController = class PostEngagementController {
         });
     }
     comment(id, body, req) {
-        return this.engagement.comment(req.user.id, id, body.text, body.parentId);
+        return this.engagement.comment(req.user.id, id, body.text, body.parentId, body.pageId);
     }
     comments(id, before, limit, req) {
         return this.engagement.listComments(id, req.user.id, {
@@ -122,7 +123,11 @@ __decorate([
     (0, common_1.Post)('posts/:id/comments'),
     (0, swagger_1.ApiOperation)({
         summary: 'Comment on a post / reel, or reply to a comment',
-        description: 'Text 1-1000 characters. Send `parentId` to reply; replies are one level deep (a reply to a reply attaches to the top comment). The author / the replied person is notified in a batch.',
+        description: [
+            'Text 1-1000 characters. Send `parentId` to reply; replies are one level deep (a reply to a reply attaches to the top comment).',
+            'Send `pageId` to comment as that business. This needs `comment_as_page` only. It does not grant publishing, inbox, or moderation, and it works on another page’s public posts and reels.',
+            'The response includes `page` when the comment was made as a business, including on replies.',
+        ].join('\n'),
     }),
     (0, swagger_1.ApiBody)({
         schema: {
@@ -131,6 +136,11 @@ __decorate([
             properties: {
                 text: { type: 'string', example: 'Is this job still open?' },
                 parentId: { type: 'number', example: 7 },
+                pageId: {
+                    type: 'number',
+                    example: 2,
+                    description: 'Comment as this page. Requires comment_as_page.',
+                },
             },
         },
     }),
@@ -172,7 +182,7 @@ __decorate([
     (0, common_1.Delete)('comments/:commentId'),
     (0, swagger_1.ApiOperation)({
         summary: 'Delete a comment',
-        description: "Allowed for the comment's author, the post's author and page owner/admin/editor. Deleting a top comment removes its replies too.",
+        description: "Allowed for the comment's author, or the page owner / Page admin (moderation). `comment_as_page` cannot delete someone else's comment. Deleting a top comment removes its replies too.",
     }),
     __param(0, (0, common_1.Param)('commentId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Req)()),

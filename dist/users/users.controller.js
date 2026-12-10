@@ -55,11 +55,13 @@ const joi_validation_pipe_1 = require("../common/pipes/joi-validation.pipe");
 const auth_service_1 = require("../auth/auth.service");
 const firebase_service_1 = require("../firebase/firebase.service");
 const username_util_1 = require("./username.util");
+const pages_service_1 = require("../pages/pages.service");
 let UsersController = class UsersController {
-    constructor(usersService, authService, firebaseService) {
+    constructor(usersService, authService, firebaseService, pagesService) {
         this.usersService = usersService;
         this.authService = authService;
         this.firebaseService = firebaseService;
+        this.pagesService = pagesService;
     }
     async updateMe(req, body) {
         const userId = req.user?.id;
@@ -115,8 +117,17 @@ let UsersController = class UsersController {
     async changeMyUsername(req, body) {
         return this.usersService.changeUsername(req.user.id, body.username);
     }
-    async usernameAvailable(req, username) {
-        return this.usersService.checkUsernameAvailable(req.user.id, username);
+    async usernameAvailable(req, username, purpose, pageId) {
+        if (!purpose) {
+            return this.usersService.checkUsernameAvailable(req.user.id, username);
+        }
+        if (purpose === 'claim_username') {
+            return this.usersService.checkUsernameAvailable(req.user.id, username, 'claim_username');
+        }
+        if (purpose === 'invite_member') {
+            return this.pagesService.lookupInviteMatch(req.user.id, username, pageId);
+        }
+        throw new common_1.BadRequestException('purpose must be claim_username or invite_member');
     }
     async getNotificationSettings(req) {
         return this.usersService.getNotificationSettings(req.user.id);
@@ -291,14 +302,31 @@ __decorate([
 __decorate([
     (0, common_1.Get)('username-available'),
     (0, swagger_1.ApiOperation)({
-        summary: 'Check if a username is valid and free',
-        description: 'Use while typing in the "change username" screen.',
+        summary: 'Check a username, or look up someone to invite',
+        description: [
+            'Omit `purpose` to keep the original availability response: `{ username, valid, available, reason? }`. That response has no `match`, so it cannot enable Send.',
+            '`purpose=claim_username` returns availability only: `{ username, valid, available }` plus `reason` when the format is invalid. It never returns an account id, name, or avatar.',
+            '`purpose=invite_member` requires `pageId`. The caller must be allowed to invite on that page. An exact eligible user returns `{ match: { name, username, avatar } }`. Anyone else, including a member, a banned user, yourself, or a pending invite, returns `{ match: null }`. Send still rechecks the permission and eligibility.',
+        ].join('\n'),
     }),
     (0, swagger_1.ApiQuery)({ name: 'username', required: true, example: 'ali.khan' }),
+    (0, swagger_1.ApiQuery)({
+        name: 'purpose',
+        required: false,
+        enum: ['claim_username', 'invite_member'],
+    }),
+    (0, swagger_1.ApiQuery)({
+        name: 'pageId',
+        required: false,
+        example: 2,
+        description: 'Required when purpose is invite_member',
+    }),
     __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Query)('username')),
+    __param(2, (0, common_1.Query)('purpose')),
+    __param(3, (0, common_1.Query)('pageId')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:paramtypes", [Object, String, String, String]),
     __metadata("design:returntype", Promise)
 ], UsersController.prototype, "usernameAvailable", null);
 __decorate([
@@ -352,6 +380,7 @@ exports.UsersController = UsersController = __decorate([
     (0, common_1.Controller)('users'),
     __metadata("design:paramtypes", [users_service_1.UsersService,
         auth_service_1.AuthService,
-        firebase_service_1.FirebaseService])
+        firebase_service_1.FirebaseService,
+        pages_service_1.PagesService])
 ], UsersController);
 //# sourceMappingURL=users.controller.js.map

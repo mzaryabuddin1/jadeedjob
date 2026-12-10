@@ -111,8 +111,14 @@ let PostEngagementService = class PostEngagementService {
             nextCursor: hasMore ? page[page.length - 1].id : null,
         };
     }
-    async comment(userId, postId, text, parentId) {
+    async comment(userId, postId, text, parentId, pageId) {
         const post = await this.posts.requirePost(postId, userId);
+        if (pageId) {
+            await this.posts.assertCommentAsPage(pageId, userId);
+            if (post.visibility !== 'public' && post.pageId !== pageId) {
+                throw new common_1.ForbiddenException('You can comment as this page on public posts and reels, or on this page’s own posts');
+            }
+        }
         const body = text.trim();
         if (!body)
             throw new common_1.BadRequestException('Comment cannot be empty');
@@ -136,6 +142,7 @@ let PostEngagementService = class PostEngagementService {
             const c = await m.save(m.create(post_engagement_entities_1.PostComment, {
                 postId,
                 userId,
+                pageId: pageId ?? null,
                 parentId: parent?.id ?? null,
                 text: body,
             }));
@@ -196,7 +203,7 @@ let PostEngagementService = class PostEngagementService {
             throw new common_1.NotFoundException('Comment not found');
         const post = await this.posts.requirePost(comment.postId);
         if (comment.userId !== userId &&
-            !(await this.posts.canManage(post, userId))) {
+            !(await this.posts.canModerate(post, userId))) {
             throw new common_1.ForbiddenException('You cannot delete this comment');
         }
         const removed = await this.commentRepo.manager.transaction(async (m) => {
@@ -237,9 +244,11 @@ let PostEngagementService = class PostEngagementService {
     }
     async commentViews(rows, post, viewerId) {
         const users = await this.followService.usersById(rows.map((r) => r.userId));
-        const manager = await this.posts.canManage(post, viewerId);
+        const pages = await this.followService.pagesById(rows.map((r) => r.pageId).filter((id) => !!id));
+        const manager = await this.posts.canModerate(post, viewerId);
         return rows.map((c) => {
             const u = users.get(c.userId);
+            const page = c.pageId ? pages.get(c.pageId) : null;
             return {
                 id: c.id,
                 postId: c.postId,
@@ -253,6 +262,15 @@ let PostEngagementService = class PostEngagementService {
                         name: (0, follow_service_1.fullName)(u),
                         username: u.username,
                         profile_photo: u.profile_photo,
+                    }
+                    : null,
+                page: page
+                    ? {
+                        id: page.id,
+                        page_name: page.page_name,
+                        username: page.username,
+                        page_logo: page.page_logo,
+                        is_verified: !!page.is_verified,
                     }
                     : null,
                 canDelete: c.userId === viewerId || manager,

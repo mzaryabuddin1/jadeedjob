@@ -30,6 +30,13 @@ export declare class PostEngagementController {
             username: string;
             profile_photo: string;
         };
+        page: {
+            id: number;
+            page_name: string;
+            username: string;
+            page_logo: string;
+            is_verified: boolean;
+        };
         canDelete: boolean;
     }>;
     comments(id: number, before: string, limit: string, req: any): Promise<{
@@ -46,6 +53,13 @@ export declare class PostEngagementController {
                 name: string;
                 username: string;
                 profile_photo: string;
+            };
+            page: {
+                id: number;
+                page_name: string;
+                username: string;
+                page_logo: string;
+                is_verified: boolean;
             };
             canDelete: boolean;
         }[];
@@ -64,6 +78,13 @@ export declare class PostEngagementController {
                 name: string;
                 username: string;
                 profile_photo: string;
+            };
+            page: {
+                id: number;
+                page_name: string;
+                username: string;
+                page_logo: string;
+                is_verified: boolean;
             };
             canDelete: boolean;
         }[];

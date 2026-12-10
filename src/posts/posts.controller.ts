@@ -39,6 +39,10 @@ const updateSchema = Joi.object({
   text: Joi.string().trim().allow(''),
   jobId: Joi.number().integer().positive().allow(null),
   visibility: Joi.string().valid('public', 'private'),
+  mediaIds: Joi.array().items(Joi.number().integer().positive()).max(10),
+  thumbnailMediaId: Joi.number().integer().positive(),
+  kind: Joi.string().valid('post', 'reel'),
+  durationMs: Joi.number().integer().positive(),
 }).min(1);
 
 const cursor = (): MethodDecorator => (t, k, d) => {
@@ -87,7 +91,7 @@ export class PostsController {
       'Upload files first with `POST /media/upload`, then send their ids here.',
       '- **reel**: `kind: "reel"` + exactly one video id in `mediaIds` (+ optional `thumbnailMediaId` image, `durationMs` up to 180 000, caption up to 2200).',
       '- **post**: `kind: "post"` + text and/or up to 10 images, or one video (text up to 3000).',
-      '- **as a page**: add `pageId` (needs the owner / admin / editor role of that page).',
+      '- **as a page**: add `pageId`. The caller needs the grant for the format: `text` (no media), `photos` (images), or `videos` (a video or a reel). Owner and Page admin have every grant. There is no draft endpoint; drafts stay on the device.',
       "- **tag a job**: `jobId` - your own job (as a page: that page's job).",
       '- `#hashtags` in the text become searchable and feed trending.',
       '- `visibility`: `public` (default) or `private`. Private = only you (or your page team) can see it; it is hidden from every feed, profile, search and hashtag. Change it any time with `PATCH /posts/:id`.',
@@ -201,9 +205,9 @@ export class PostsController {
 
   @Patch('posts/:id')
   @ApiOperation({
-    summary: 'Edit text, tagged job or visibility',
+    summary: 'Edit a published post or reel',
     description:
-      'Author (or page owner/admin/editor for page posts). Media cannot be changed. `jobId: null` removes the tag. `visibility: "private"` hides the post from everybody but you / your page team (feeds, profile, search, hashtags, likes, comments); `"public"` shows it again.',
+      'Author, or a page member who has the grant for the resulting format. Replacing media can change the format (`text`, `photos`, `videos`) and that new grant is required. `jobId: null` removes the tag. `visibility: "private"` hides the post from everybody but you / your page team.',
   })
   @ApiBody({
     schema: {
@@ -212,6 +216,14 @@ export class PostsController {
         text: { type: 'string' },
         jobId: { type: 'number', nullable: true },
         visibility: { type: 'string', enum: ['public', 'private'] },
+        mediaIds: {
+          type: 'array',
+          items: { type: 'number' },
+          description: 'Replaces the media. An empty array leaves text only.',
+        },
+        thumbnailMediaId: { type: 'number' },
+        kind: { type: 'string', enum: ['post', 'reel'] },
+        durationMs: { type: 'number' },
       },
     },
   })
@@ -253,7 +265,11 @@ export class PostsController {
   }
 
   @Get('pages/:pageId/posts')
-  @ApiOperation({ summary: 'Posts and reels of a page' })
+  @ApiOperation({
+    summary: 'Published posts and reels of a page',
+    description:
+      'Public posts for everybody. Page members also see private ones. `format` is `text`, `photos`, or `videos`. `viewer.canManage` is true when the caller has that format’s grant and can edit it with `PATCH /posts/:id`.',
+  })
   @cursor()
   pagePosts(
     @Param('pageId', ParseIntPipe) pageId: number,

@@ -37,6 +37,10 @@ const updateSchema = joi_1.default.object({
     text: joi_1.default.string().trim().allow(''),
     jobId: joi_1.default.number().integer().positive().allow(null),
     visibility: joi_1.default.string().valid('public', 'private'),
+    mediaIds: joi_1.default.array().items(joi_1.default.number().integer().positive()).max(10),
+    thumbnailMediaId: joi_1.default.number().integer().positive(),
+    kind: joi_1.default.string().valid('post', 'reel'),
+    durationMs: joi_1.default.number().integer().positive(),
 }).min(1);
 const cursor = () => (t, k, d) => {
     (0, swagger_1.ApiQuery)({
@@ -109,7 +113,7 @@ __decorate([
             'Upload files first with `POST /media/upload`, then send their ids here.',
             '- **reel**: `kind: "reel"` + exactly one video id in `mediaIds` (+ optional `thumbnailMediaId` image, `durationMs` up to 180 000, caption up to 2200).',
             '- **post**: `kind: "post"` + text and/or up to 10 images, or one video (text up to 3000).',
-            '- **as a page**: add `pageId` (needs the owner / admin / editor role of that page).',
+            '- **as a page**: add `pageId`. The caller needs the grant for the format: `text` (no media), `photos` (images), or `videos` (a video or a reel). Owner and Page admin have every grant. There is no draft endpoint; drafts stay on the device.',
             "- **tag a job**: `jobId` - your own job (as a page: that page's job).",
             '- `#hashtags` in the text become searchable and feed trending.',
             '- `visibility`: `public` (default) or `private`. Private = only you (or your page team) can see it; it is hidden from every feed, profile, search and hashtag. Change it any time with `PATCH /posts/:id`.',
@@ -214,8 +218,8 @@ __decorate([
 __decorate([
     (0, common_1.Patch)('posts/:id'),
     (0, swagger_1.ApiOperation)({
-        summary: 'Edit text, tagged job or visibility',
-        description: 'Author (or page owner/admin/editor for page posts). Media cannot be changed. `jobId: null` removes the tag. `visibility: "private"` hides the post from everybody but you / your page team (feeds, profile, search, hashtags, likes, comments); `"public"` shows it again.',
+        summary: 'Edit a published post or reel',
+        description: 'Author, or a page member who has the grant for the resulting format. Replacing media can change the format (`text`, `photos`, `videos`) and that new grant is required. `jobId: null` removes the tag. `visibility: "private"` hides the post from everybody but you / your page team.',
     }),
     (0, swagger_1.ApiBody)({
         schema: {
@@ -224,6 +228,14 @@ __decorate([
                 text: { type: 'string' },
                 jobId: { type: 'number', nullable: true },
                 visibility: { type: 'string', enum: ['public', 'private'] },
+                mediaIds: {
+                    type: 'array',
+                    items: { type: 'number' },
+                    description: 'Replaces the media. An empty array leaves text only.',
+                },
+                thumbnailMediaId: { type: 'number' },
+                kind: { type: 'string', enum: ['post', 'reel'] },
+                durationMs: { type: 'number' },
             },
         },
     }),
@@ -263,7 +275,10 @@ __decorate([
 ], PostsController.prototype, "userPosts", null);
 __decorate([
     (0, common_1.Get)('pages/:pageId/posts'),
-    (0, swagger_1.ApiOperation)({ summary: 'Posts and reels of a page' }),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Published posts and reels of a page',
+        description: 'Public posts for everybody. Page members also see private ones. `format` is `text`, `photos`, or `videos`. `viewer.canManage` is true when the caller has that format’s grant and can edit it with `PATCH /posts/:id`.',
+    }),
     cursor(),
     __param(0, (0, common_1.Param)('pageId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Query)('kind')),

@@ -79,6 +79,10 @@ __decorate([
 __decorate([
     (0, typeorm_1.Column)({ type: 'int', nullable: true }),
     __metadata("design:type", Number)
+], PostComment.prototype, "pageId", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'int', nullable: true }),
+    __metadata("design:type", Number)
 ], PostComment.prototype, "parentId", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: 'varchar', length: 1000 }),

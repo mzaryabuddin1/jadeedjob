@@ -22,6 +22,9 @@ type CreateDto = {
     pageId?: number;
     visibility?: PostVisibility;
 };
+export declare function contentFormat(kind: PostKind, media: {
+    kind: string;
+}[] | null | undefined): 'text' | 'photos' | 'videos';
 export declare class PostsService {
     private readonly postRepo;
     private readonly hashtagRepo;
@@ -62,6 +65,7 @@ export declare class PostsService {
             isFollowing: boolean;
         };
         job: any;
+        format: "text" | "photos" | "videos";
         counts: {
             likes: number;
             comments: number;
@@ -79,6 +83,10 @@ export declare class PostsService {
         text?: string;
         jobId?: number | null;
         visibility?: PostVisibility;
+        mediaIds?: number[];
+        thumbnailMediaId?: number;
+        kind?: PostKind;
+        durationMs?: number;
     }): Promise<{
         id: number;
         kind: PostKind;
@@ -106,6 +114,7 @@ export declare class PostsService {
             isFollowing: boolean;
         };
         job: any;
+        format: "text" | "photos" | "videos";
         counts: {
             likes: number;
             comments: number;
@@ -126,6 +135,8 @@ export declare class PostsService {
     private assertJobTag;
     requirePost(id: number, viewerId?: number): Promise<Post>;
     canManage(post: Post, userId: number): Promise<boolean>;
+    assertCommentAsPage(pageId: number, userId: number): Promise<void>;
+    canModerate(post: Post, userId: number): Promise<boolean>;
     private assertCanManage;
     getOne(viewerId: number, id: number): Promise<{
         id: number;
@@ -154,6 +165,7 @@ export declare class PostsService {
             isFollowing: boolean;
         };
         job: any;
+        format: "text" | "photos" | "videos";
         counts: {
             likes: number;
             comments: number;
@@ -199,6 +211,7 @@ export declare class PostsService {
                 isFollowing: boolean;
             };
             job: any;
+            format: "text" | "photos" | "videos";
             counts: {
                 likes: number;
                 comments: number;
@@ -246,6 +259,7 @@ export declare class PostsService {
                 isFollowing: boolean;
             };
             job: any;
+            format: "text" | "photos" | "videos";
             counts: {
                 likes: number;
                 comments: number;
@@ -293,6 +307,7 @@ export declare class PostsService {
                 isFollowing: boolean;
             };
             job: any;
+            format: "text" | "photos" | "videos";
             counts: {
                 likes: number;
                 comments: number;
@@ -339,6 +354,7 @@ export declare class PostsService {
                 isFollowing: boolean;
             };
             job: any;
+            format: "text" | "photos" | "videos";
             counts: {
                 likes: number;
                 comments: number;
@@ -387,6 +403,7 @@ export declare class PostsService {
                 isFollowing: boolean;
             };
             job: any;
+            format: "text" | "photos" | "videos";
             counts: {
                 likes: number;
                 comments: number;
@@ -439,6 +456,7 @@ export declare class PostsService {
                 isFollowing: boolean;
             };
             job: any;
+            format: "text" | "photos" | "videos";
             counts: {
                 likes: number;
                 comments: number;
@@ -491,6 +509,7 @@ export declare class PostsService {
             isFollowing: boolean;
         };
         job: any;
+        format: "text" | "photos" | "videos";
         counts: {
             likes: number;
             comments: number;
@@ -505,6 +524,7 @@ export declare class PostsService {
         createdAt: Date;
     }[]>;
     private jobsById;
-    private pageRoles;
+    private accessCanEdit;
+    private pageAccess;
 }
 export {};

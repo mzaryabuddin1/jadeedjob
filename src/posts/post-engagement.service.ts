@@ -141,8 +141,17 @@ export class PostEngagementService {
     postId: number,
     text: string,
     parentId?: number,
+    pageId?: number,
   ) {
     const post = await this.posts.requirePost(postId, userId);
+    if (pageId) {
+      await this.posts.assertCommentAsPage(pageId, userId);
+      if (post.visibility !== 'public' && post.pageId !== pageId) {
+        throw new ForbiddenException(
+          'You can comment as this page on public posts and reels, or on this page’s own posts',
+        );
+      }
+    }
     const body = text.trim();
     if (!body) throw new BadRequestException('Comment cannot be empty');
     if (body.length > COMMENT_MAX) {
@@ -170,6 +179,7 @@ export class PostEngagementService {
         m.create(PostComment, {
           postId,
           userId,
+          pageId: pageId ?? null,
           parentId: parent?.id ?? null,
           text: body,
         }),
@@ -250,7 +260,7 @@ export class PostEngagementService {
 
     if (
       comment.userId !== userId &&
-      !(await this.posts.canManage(post, userId))
+      !(await this.posts.canModerate(post, userId))
     ) {
       throw new ForbiddenException('You cannot delete this comment');
     }
@@ -305,9 +315,13 @@ export class PostEngagementService {
     viewerId: number,
   ) {
     const users = await this.followService.usersById(rows.map((r) => r.userId));
-    const manager = await this.posts.canManage(post, viewerId);
+    const pages = await this.followService.pagesById(
+      rows.map((r) => r.pageId).filter((id): id is number => !!id),
+    );
+    const manager = await this.posts.canModerate(post, viewerId);
     return rows.map((c) => {
       const u = users.get(c.userId);
+      const page = c.pageId ? pages.get(c.pageId) : null;
       return {
         id: c.id,
         postId: c.postId,
@@ -321,6 +335,15 @@ export class PostEngagementService {
               name: fullName(u),
               username: u.username,
               profile_photo: u.profile_photo,
+            }
+          : null,
+        page: page
+          ? {
+              id: page.id,
+              page_name: page.page_name,
+              username: page.username,
+              page_logo: page.page_logo,
+              is_verified: !!page.is_verified,
             }
           : null,
         canDelete: c.userId === viewerId || manager,

@@ -102,20 +102,36 @@ let UsersService = class UsersService {
             cooldownDays: username_util_1.USERNAME_COOLDOWN_DAYS,
         };
     }
-    async checkUsernameAvailable(userId, raw) {
+    async checkUsernameAvailable(userId, raw, purpose) {
         const username = (0, username_util_1.normalizeUsername)(raw);
         if (!username_util_1.USERNAME_PATTERN.test(username)) {
-            return {
+            const invalid = {
                 username,
                 valid: false,
                 available: false,
                 reason: username_util_1.USERNAME_RULES_TEXT,
             };
+            if (purpose === 'claim_username') {
+                return {
+                    username: invalid.username,
+                    valid: invalid.valid,
+                    available: invalid.available,
+                    reason: invalid.reason,
+                };
+            }
+            return invalid;
         }
         const owner = await this.userRepo.findOne({
             where: { username },
             select: ['id'],
         });
+        if (purpose === 'claim_username') {
+            return {
+                username,
+                valid: true,
+                available: !owner,
+            };
+        }
         if (owner?.id === userId) {
             return {
                 username,

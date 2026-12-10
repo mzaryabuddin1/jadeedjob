@@ -1,8 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CLEARABLE_TEXT_FIELDS = exports.EDIT_PAGE_FIELDS = exports.CREATE_PAGE_FIELDS = void 0;
+exports.CLEARABLE_TEXT_FIELDS = exports.EDIT_PAGE_FIELDS = exports.CREATE_PAGE_FIELDS = exports.PROFILE_GRANT_FIELDS = void 0;
 exports.toPageView = toPageView;
-exports.permissionsOf = permissionsOf;
 const page_permissions_1 = require("./page-permissions");
 const PUBLIC_FIELDS = [
     'id',
@@ -37,7 +36,7 @@ const PUBLIC_FIELDS = [
     'createdAt',
 ];
 const PRIVATE_FIELDS = ['ownerId', 'verification_status'];
-function toPageView(page, role) {
+function toPageView(page, role, storedGrants = null) {
     const view = {};
     for (const f of PUBLIC_FIELDS)
         view[f] = page[f];
@@ -46,13 +45,15 @@ function toPageView(page, role) {
             view[f] = page[f];
     }
     view.myRole = role;
+    view.roleLabel = role ? page_permissions_1.ROLE_LABELS[role] : null;
     view.association = role ?? 'public';
-    view.permissions = role ? permissionsOf(role) : [];
+    view.permissions = role ? (0, page_permissions_1.effectivePermissions)(role, storedGrants) : [];
+    view.contentGrants = role ? (0, page_permissions_1.effectiveContentGrants)(role, storedGrants) : [];
+    if (role)
+        view.contentAccessVersion = page_permissions_1.CONTENT_ACCESS_VERSION;
     return view;
 }
-function permissionsOf(role) {
-    return page_permissions_1.PAGE_PERMISSIONS.filter((p) => (0, page_permissions_1.roleHasPermission)(role, p));
-}
+exports.PROFILE_GRANT_FIELDS = ['page_description', 'page_logo'];
 exports.CREATE_PAGE_FIELDS = [
     'page_name',
     'page_logo',

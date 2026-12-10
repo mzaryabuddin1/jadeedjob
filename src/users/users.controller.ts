@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Patch,
   Body,
@@ -25,6 +26,7 @@ import { JoiValidationPipe } from 'src/common/pipes/joi-validation.pipe';
 import { AuthService } from 'src/auth/auth.service';
 import { FirebaseService } from 'src/firebase/firebase.service';
 import { USERNAME_RULES_TEXT } from './username.util';
+import { PagesService } from 'src/pages/pages.service';
 
 @ApiTags('Users')
 @ApiBearerAuth('JWT')
@@ -35,6 +37,7 @@ export class UsersController {
     private readonly usersService: UsersService,
     private readonly authService: AuthService,
     private firebaseService: FirebaseService, // 👈 add this
+    private readonly pagesService: PagesService,
   ) {}
 
   @Patch('me')
@@ -269,15 +272,47 @@ export class UsersController {
 
   @Get('username-available')
   @ApiOperation({
-    summary: 'Check if a username is valid and free',
-    description: 'Use while typing in the "change username" screen.',
+    summary: 'Check a username, or look up someone to invite',
+    description: [
+      'Omit `purpose` to keep the original availability response: `{ username, valid, available, reason? }`. That response has no `match`, so it cannot enable Send.',
+      '`purpose=claim_username` returns availability only: `{ username, valid, available }` plus `reason` when the format is invalid. It never returns an account id, name, or avatar.',
+      '`purpose=invite_member` requires `pageId`. The caller must be allowed to invite on that page. An exact eligible user returns `{ match: { name, username, avatar } }`. Anyone else, including a member, a banned user, yourself, or a pending invite, returns `{ match: null }`. Send still rechecks the permission and eligibility.',
+    ].join('\n'),
   })
   @ApiQuery({ name: 'username', required: true, example: 'ali.khan' })
+  @ApiQuery({
+    name: 'purpose',
+    required: false,
+    enum: ['claim_username', 'invite_member'],
+  })
+  @ApiQuery({
+    name: 'pageId',
+    required: false,
+    example: 2,
+    description: 'Required when purpose is invite_member',
+  })
   async usernameAvailable(
     @Req() req: any,
     @Query('username') username: string,
+    @Query('purpose') purpose?: string,
+    @Query('pageId') pageId?: string,
   ) {
-    return this.usersService.checkUsernameAvailable(req.user.id, username);
+    if (!purpose) {
+      return this.usersService.checkUsernameAvailable(req.user.id, username);
+    }
+    if (purpose === 'claim_username') {
+      return this.usersService.checkUsernameAvailable(
+        req.user.id,
+        username,
+        'claim_username',
+      );
+    }
+    if (purpose === 'invite_member') {
+      return this.pagesService.lookupInviteMatch(req.user.id, username, pageId);
+    }
+    throw new BadRequestException(
+      'purpose must be claim_username or invite_member',
+    );
   }
 
   @Get('me/notification-settings')

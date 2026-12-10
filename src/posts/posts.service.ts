@@ -23,7 +23,11 @@ import { PageMember } from 'src/pages/entities/page-member.entity';
 import { Job } from 'src/job/entities/job.entity';
 import { MediaService } from 'src/media/media.service';
 import { PagesService } from 'src/pages/pages.service';
-import { roleHasPermission } from 'src/pages/page-permissions';
+import {
+  ContentGrant,
+  hasContentGrant,
+  roleHasPermission,
+} from 'src/pages/page-permissions';
 import { isJobEmployer } from 'src/job/job-employer.util';
 import { FollowService, fullName } from 'src/follow/follow.service';
 
@@ -53,6 +57,17 @@ type CreateDto = {
   visibility?: PostVisibility;
 };
 
+/** text = no media, photos = images, videos = a video or a reel. */
+export function contentFormat(
+  kind: PostKind,
+  media: { kind: string }[] | null | undefined,
+): 'text' | 'photos' | 'videos' {
+  const files = media ?? [];
+  if (kind === 'reel' || files.some((m) => m.kind === 'video')) return 'videos';
+  if (files.some((m) => m.kind === 'image')) return 'photos';
+  return 'text';
+}
+
 @Injectable()
 export class PostsService {
   constructor(
@@ -81,15 +96,6 @@ export class PostsService {
     const text = dto.text?.trim() || null;
     const mediaIds = [...new Set(dto.mediaIds ?? [])];
     const pageId = dto.pageId ?? null;
-
-    if (pageId) {
-      await this.pagesService.requirePermission(
-        pageId,
-        userId,
-        'posts.manage',
-        'publish as this page',
-      );
-    }
 
     if (kind === 'reel') {
       if (mediaIds.length !== 1) {
@@ -157,6 +163,14 @@ export class PostsService {
           'thumbnailMediaId must be an image for a video',
         );
       }
+      if (pageId) {
+        await this.pagesService.requireContentGrant(
+          pageId,
+          userId,
+          contentFormat(kind, main),
+          'publish this',
+        );
+      }
 
       const media: PostMedia[] = main.map((f) => ({
         id: f.id,
@@ -193,20 +207,26 @@ export class PostsService {
       text?: string;
       jobId?: number | null;
       visibility?: PostVisibility;
+      mediaIds?: number[];
+      thumbnailMediaId?: number;
+      kind?: PostKind;
+      durationMs?: number;
     },
   ) {
     const post = await this.requirePost(postId);
-    await this.assertCanManage(post, userId);
+    if (!post.pageId && post.authorId !== userId) {
+      throw new ForbiddenException('You cannot change this post');
+    }
 
+    const nextKind = dto.kind ?? post.kind;
     const patch: Partial<Post> = {};
+    if (dto.kind && dto.kind !== post.kind) patch.kind = dto.kind;
+
     if (dto.text !== undefined) {
       const text = dto.text.trim() || null;
-      const max = post.kind === 'reel' ? REEL_TEXT_MAX : POST_TEXT_MAX;
+      const max = nextKind === 'reel' ? REEL_TEXT_MAX : POST_TEXT_MAX;
       if (text && text.length > max) {
         throw new BadRequestException(`Text can be at most ${max} characters`);
-      }
-      if (!text && post.kind === 'post' && !post.media.length) {
-        throw new BadRequestException('A post needs some text or media');
       }
       patch.text = text;
     }
@@ -215,10 +235,75 @@ export class PostsService {
       patch.jobId = dto.jobId ?? null;
     }
     if (dto.visibility !== undefined) patch.visibility = dto.visibility;
-    if (!Object.keys(patch).length)
-      throw new BadRequestException('Nothing to update');
+    if (
+      dto.durationMs !== undefined &&
+      (dto.durationMs < 1000 || dto.durationMs > REEL_DURATION_MAX_MS)
+    ) {
+      throw new BadRequestException(
+        `Reel length must be between 1 and ${REEL_DURATION_MAX_MS / 1000} seconds`,
+      );
+    }
 
     await this.postRepo.manager.transaction(async (m) => {
+      let nextMedia = post.media ?? [];
+      if (dto.mediaIds !== undefined) {
+        const mediaIds = [...new Set(dto.mediaIds)];
+        const files = await this.media.claim(
+          userId,
+          dto.thumbnailMediaId
+            ? [...mediaIds, dto.thumbnailMediaId]
+            : mediaIds,
+          m,
+        );
+        const main = files.slice(0, mediaIds.length);
+        const thumb = dto.thumbnailMediaId ? files[mediaIds.length] : null;
+        const videos = main.filter((f) => f.kind === 'video');
+        if (videos.length && main.length > 1) {
+          throw new BadRequestException(
+            'Send either up to 10 images or a single video',
+          );
+        }
+        if (thumb && (thumb.kind !== 'image' || !videos.length)) {
+          throw new BadRequestException(
+            'thumbnailMediaId must be an image for a video',
+          );
+        }
+        nextMedia = main.map((f) => ({
+          id: f.id,
+          kind: f.kind,
+          url: f.url,
+          mimeType: f.mimeType,
+          size: f.size,
+          thumbnailUrl: f.kind === 'video' ? (thumb?.url ?? null) : null,
+        }));
+        patch.media = nextMedia;
+      }
+
+      const text = patch.text !== undefined ? patch.text : post.text;
+      if (nextKind === 'reel') {
+        if (nextMedia.length !== 1 || nextMedia[0].kind !== 'video') {
+          throw new BadRequestException('A reel must be one video');
+        }
+        if (dto.durationMs !== undefined) patch.durationMs = dto.durationMs;
+      } else if (!text && !nextMedia.length) {
+        throw new BadRequestException('A post needs some text or media');
+      }
+      if (nextMedia.length > 10) {
+        throw new BadRequestException('A post can have at most 10 images');
+      }
+
+      if (post.pageId) {
+        await this.pagesService.requireContentGrant(
+          post.pageId,
+          userId,
+          contentFormat(nextKind, nextMedia),
+          'edit this',
+        );
+      }
+      if (!Object.keys(patch).length) {
+        throw new BadRequestException('Nothing to update');
+      }
+
       await m.update(Post, postId, patch);
       if (patch.text !== undefined) {
         await m.delete(PostHashtag, { postId });
@@ -296,8 +381,32 @@ export class PostsService {
     return post;
   }
 
-  /** Personal post: its author. Page post: page owner / admin / editor (posts.manage) */
+  /**
+   * Personal post: its author. Page post: the grant for this post's format
+   * (Owner and Page admin have every grant).
+   */
   async canManage(post: Post, userId: number): Promise<boolean> {
+    if (!post.pageId) return post.authorId === userId;
+    const page = await this.pagesService.requirePage(post.pageId);
+    return hasContentGrant(
+      this.pagesService.roleOf(page, userId),
+      this.pagesService.storedGrants(page, userId),
+      contentFormat(post.kind, post.media),
+    );
+  }
+
+  /** Public comment or reply as the page. Does not grant publishing or moderation. */
+  async assertCommentAsPage(pageId: number, userId: number) {
+    await this.pagesService.requireContentGrant(
+      pageId,
+      userId,
+      'comment_as_page',
+      'comment as this page',
+    );
+  }
+
+  /** Delete someone else's comment. comment_as_page does not include this. */
+  async canModerate(post: Post, userId: number): Promise<boolean> {
     if (!post.pageId) return post.authorId === userId;
     const page = await this.pagesService.requirePage(post.pageId);
     return roleHasPermission(
@@ -655,7 +764,7 @@ export class PostsService {
       }),
       this.followService.followedSet(viewerId, 'user', authorIds),
       this.followService.followedSet(viewerId, 'page', pageIds),
-      this.pageRoles(pageIds, viewerId),
+      this.pageAccess(pageIds, viewerId),
     ]);
     const liked = new Set(myLikes.map((l) => l.postId));
     const shared = new Set(myShares.map((s) => s.postId));
@@ -700,6 +809,7 @@ export class PostsService {
             }
           : null,
         job: job ?? null,
+        format: contentFormat(p.kind, p.media),
         counts: {
           likes: p.likesCount,
           comments: p.commentsCount,
@@ -710,7 +820,7 @@ export class PostsService {
           liked: liked.has(p.id),
           shared: shared.has(p.id),
           canManage: p.pageId
-            ? roleHasPermission(roles.get(p.pageId), 'posts.manage')
+            ? this.accessCanEdit(roles.get(p.pageId), p)
             : p.authorId === viewerId,
         },
         createdAt: p.createdAt,
@@ -751,23 +861,43 @@ export class PostsService {
     );
   }
 
-  /** viewer's role on each of these pages */
-  private async pageRoles(pageIds: number[], userId: number) {
-    const roles = new Map<number, string>();
+  private accessCanEdit(
+    access: { role: string; grants: ContentGrant[] | null } | undefined,
+    post: Post,
+  ) {
+    return (
+      !!access &&
+      hasContentGrant(
+        access.role,
+        access.grants,
+        contentFormat(post.kind, post.media),
+      )
+    );
+  }
+
+  /** viewer's role and stored grants on each of these pages */
+  private async pageAccess(pageIds: number[], userId: number) {
+    const access = new Map<
+      number,
+      { role: string; grants: ContentGrant[] | null }
+    >();
     const unique = [...new Set(pageIds)];
-    if (!unique.length) return roles;
+    if (!unique.length) return access;
 
     const owned = await this.pageRepo.find({
       where: { id: In(unique), ownerId: userId },
       select: ['id'],
     });
-    for (const p of owned) roles.set(p.id, 'owner');
+    for (const p of owned) access.set(p.id, { role: 'owner', grants: null });
 
     const members = await this.memberRepo.find({
       where: { userId, pageId: In(unique) },
     });
-    for (const m of members)
-      if (!roles.has(m.pageId)) roles.set(m.pageId, m.role);
-    return roles;
+    for (const m of members) {
+      if (!access.has(m.pageId)) {
+        access.set(m.pageId, { role: m.role, grants: m.grants });
+      }
+    }
+    return access;
   }
 }

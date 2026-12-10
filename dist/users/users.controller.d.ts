@@ -2,11 +2,13 @@ import { UsersService } from './users.service';
 import { Request } from 'express';
 import { AuthService } from 'src/auth/auth.service';
 import { FirebaseService } from 'src/firebase/firebase.service';
+import { PagesService } from 'src/pages/pages.service';
 export declare class UsersController {
     private readonly usersService;
     private readonly authService;
     private firebaseService;
-    constructor(usersService: UsersService, authService: AuthService, firebaseService: FirebaseService);
+    private readonly pagesService;
+    constructor(usersService: UsersService, authService: AuthService, firebaseService: FirebaseService, pagesService: PagesService);
     updateMe(req: Request, body: any): Promise<{
         message: string;
         user: import("./entities/user.entity").User;
@@ -29,16 +31,16 @@ export declare class UsersController {
         nextChangeAt: Date;
         cooldownDays: number;
     }>;
-    usernameAvailable(req: any, username: string): Promise<{
+    usernameAvailable(req: any, username: string, purpose?: string, pageId?: string): Promise<{
         username: string;
         valid: boolean;
         available: boolean;
-        reason: string;
     } | {
-        username: string;
-        valid: boolean;
-        available: boolean;
-        reason?: undefined;
+        match: {
+            name: string;
+            username: string;
+            avatar: string;
+        };
     }>;
     getNotificationSettings(req: any): Promise<import("../notification/notification-settings").NotificationSettings>;
     updateNotificationSettings(req: any, body: {

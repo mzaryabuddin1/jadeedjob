@@ -105,16 +105,26 @@ const updatePageSchema = Joi.object({
   ...editOnlyFields,
 }).min(1);
 
+const contentGrant = Joi.string().valid(
+  'profile',
+  'text',
+  'photos',
+  'videos',
+  'comment_as_page',
+);
+
 const inviteSchema = Joi.object({
   userId: Joi.number().integer().positive(),
   username: Joi.string().trim(),
-  role: Joi.string().valid('admin', 'editor').required(),
+  role: Joi.string().valid('admin', 'editor', 'content_manager').required(),
+  grants: Joi.array().items(contentGrant).unique(),
 })
   .or('userId', 'username')
   .messages({ 'object.missing': 'Send userId or username of the person' });
 
 const roleSchema = Joi.object({
-  role: Joi.string().valid('admin', 'editor').required(),
+  role: Joi.string().valid('admin', 'editor', 'content_manager').required(),
+  grants: Joi.array().items(contentGrant).unique(),
 });
 
 // ── swagger ──────────────────────────────────────────────────
@@ -440,7 +450,30 @@ const pageViewProperties = {
     type: 'string',
     nullable: true,
     example: 'owner',
-    description: 'owner, admin, editor, or null for everyone else.',
+    description:
+      'owner, admin (Page admin), editor (Hiring manager), content_manager, or null.',
+  },
+  roleLabel: {
+    type: 'string',
+    nullable: true,
+    example: 'Owner',
+  },
+  permissions: {
+    type: 'array',
+    items: { type: 'string' },
+    description:
+      'Effective permissions for the caller, including content.profile, content.text, content.photos, content.videos, and content.comment_as_page.',
+  },
+  contentGrants: {
+    type: 'array',
+    items: { type: 'string' },
+    example: ['profile', 'text', 'photos', 'videos', 'comment_as_page'],
+  },
+  contentAccessVersion: {
+    type: 'number',
+    example: 2,
+    description:
+      'Present for a manager once content grants are enforced. Omitted for the public.',
   },
 };
 
@@ -500,7 +533,7 @@ export class PagesController {
   @ApiOperation({
     summary: 'Page roles and what each can do',
     description:
-      'owner / admin / editor with their permissions, plus the extra rules. Use it to build the "manage access" screen.',
+      'Owner, Page admin, Hiring manager (`editor`), and Content manager. Content grants are chosen on the invitation and apply on acceptance. `contentAccessVersion` is 2.',
   })
   roles() {
     return this.pagesService.getRoles();
@@ -519,7 +552,7 @@ export class PagesController {
   @ApiOperation({
     summary: 'Accept a page invitation (only the invited user can)',
     description:
-      'This is what grants the access: the user becomes a member with the invited role. The inviter gets a notification.',
+      'This is what grants the access: the user becomes a member with the invited role and the grants stored on the invitation. The inviter gets a notification.',
   })
   acceptInvitation(
     @Param('invitationId', ParseIntPipe) invitationId: number,
@@ -605,7 +638,7 @@ export class PagesController {
   @ApiOperation({
     summary: 'List / search pages',
     description:
-      'Public profile fields only (+ `is_verified`). Each item has `myRole` / `permissions` for the caller. `mine=true` = pages I own or belong to.',
+      'Public profile fields only (+ `is_verified`). Each item has the caller’s effective `permissions` and `contentGrants`. `mine=true` is the managed-page list and includes `contentAccessVersion: 2` for every page the caller manages.',
   })
   @ApiQuery({ name: 'search', required: false })
   @ApiQuery({ name: 'mine', required: false, type: Boolean })
@@ -641,7 +674,7 @@ export class PagesController {
   @ApiOperation({
     summary: 'Get a page',
     description:
-      "Public profile for everybody, including `is_verified`. Owner/admin also get `verification_status`. Tax IDs, representative details, and verification documents are never included. Always includes the caller's `myRole` and `permissions`.",
+      "Public profile for everybody, including `is_verified`. Owner/admin also get `verification_status`. A profile grant can change the description and logo only. Tax IDs, representative details, and verification documents are never included. Includes the caller's effective `permissions`, `contentGrants`, and `contentAccessVersion: 2` when they manage the page.",
   })
   @ApiResponse({
     status: 200,
@@ -654,8 +687,9 @@ export class PagesController {
 
   @Patch(':id')
   @ApiOperation({
-    summary: 'Edit a page (owner / admin)',
+    summary: 'Edit a page',
     description: [
+      'Owner and Page admin can change every field. A `profile` grant can change `page_description` and `page_logo` only.',
       'Nothing in this body is required. Send only the fields that changed. Omitted fields stay as they are.',
       '',
       '**Same fields as create:** `page_name`, `username`, `page_logo`, `industry_type`, `city`, `page_description`, `official_phone`, `official_email`, `website_url`, `address_line1`, `state`, `country`, `google_maps_link`.',
@@ -703,7 +737,7 @@ export class PagesController {
   @ApiOperation({
     summary: 'Members of a page (any member)',
     description:
-      'Owner first, then admins and editors with name, username and role.',
+      'Owner first, then Page admins, Hiring managers, and Content managers. Each row has `roleLabel` and the effective `grants`.',
   })
   members(@Param('pageId', ParseIntPipe) pageId: number, @Req() req: any) {
     return this.pagesService.listMembers(pageId, req.user.id);
@@ -723,7 +757,21 @@ export class PagesController {
       properties: {
         userId: { type: 'number', example: 2 },
         username: { type: 'string', example: 'alikhan_k3f9a' },
-        role: { type: 'string', enum: ['admin', 'editor'], example: 'editor' },
+        role: {
+          type: 'string',
+          enum: ['admin', 'editor', 'content_manager'],
+          example: 'content_manager',
+        },
+        grants: {
+          type: 'array',
+          items: {
+            type: 'string',
+            enum: ['profile', 'text', 'photos', 'videos', 'comment_as_page'],
+          },
+          example: ['text', 'photos'],
+          description:
+            'Required for content_manager. A Hiring manager may only receive comment_as_page. Stored now and applied when the invitation is accepted.',
+        },
       },
     },
   })
@@ -737,16 +785,28 @@ export class PagesController {
 
   @Patch(':pageId/members/:userId/role')
   @ApiOperation({
-    summary: "Change a member's role (owner only)",
+    summary: "Change a member's role",
     description:
-      'Promote editor -> admin or demote admin -> editor. The owner role cannot be changed.',
+      'The owner can assign Page admin, Hiring manager, or Content manager. A Page admin can assign Hiring manager or Content manager only. Send `grants` for a Content manager. The owner role cannot be changed.',
   })
   @ApiBody({
     schema: {
       type: 'object',
       required: ['role'],
       properties: {
-        role: { type: 'string', enum: ['admin', 'editor'], example: 'admin' },
+        role: {
+          type: 'string',
+          enum: ['admin', 'editor', 'content_manager'],
+          example: 'content_manager',
+        },
+        grants: {
+          type: 'array',
+          items: {
+            type: 'string',
+            enum: ['profile', 'text', 'photos', 'videos', 'comment_as_page'],
+          },
+          example: ['photos', 'videos'],
+        },
       },
     },
   })
@@ -760,6 +820,7 @@ export class PagesController {
       pageId,
       userId,
       body.role,
+      body.grants,
       req.user.id,
     );
   }
@@ -778,7 +839,7 @@ export class PagesController {
   @ApiOperation({
     summary: 'Remove a member',
     description:
-      'The owner removes anyone except themself; an admin removes editors only.',
+      'The owner removes anyone except themself. A Page admin removes Hiring managers and Content managers only.',
   })
   removeMember(
     @Param('pageId', ParseIntPipe) pageId: number,
@@ -794,9 +855,10 @@ export class PagesController {
   @ApiOperation({
     summary: 'Invite someone to the page',
     description: [
-      'Send `userId` **or** `username` plus the `role` they will get.',
-      'The user is notified (push/email per their settings) and **must accept** - only then do they get access.',
-      'Only the owner can invite an `admin`; an admin can invite `editor`s. Invitations expire after 7 days.',
+      'Send `userId` **or** `username`, the `role`, and `grants` when the role needs them.',
+      'Grants are saved on the invitation and copied to the member only when they accept. The permission and eligibility are checked again here.',
+      'Only the owner can invite a Page admin. An owner or Page admin can invite a Hiring manager (`editor`) or a Content manager. A Content manager needs at least one grant. A Hiring manager may only be given `comment_as_page`.',
+      'Invitations expire after 7 days.',
     ].join('\n'),
   })
   @ApiBody({
@@ -806,7 +868,20 @@ export class PagesController {
       properties: {
         userId: { type: 'number', example: 2 },
         username: { type: 'string', example: 'alikhan_k3f9a' },
-        role: { type: 'string', enum: ['admin', 'editor'], example: 'editor' },
+        role: {
+          type: 'string',
+          enum: ['admin', 'editor', 'content_manager'],
+          example: 'editor',
+          description: 'editor is displayed as Hiring manager',
+        },
+        grants: {
+          type: 'array',
+          items: {
+            type: 'string',
+            enum: ['profile', 'text', 'photos', 'videos', 'comment_as_page'],
+          },
+          example: ['comment_as_page'],
+        },
       },
     },
   })
@@ -832,7 +907,8 @@ export class PagesController {
   @Delete(':pageId/invitations/:invitationId')
   @ApiOperation({
     summary: 'Cancel a pending invitation',
-    description: 'Owner cancels any; an admin cancels editor invitations only.',
+    description:
+      'Owner cancels any. A Page admin cancels Hiring manager and Content manager invitations only.',
   })
   cancelInvitation(
     @Param('pageId', ParseIntPipe) pageId: number,

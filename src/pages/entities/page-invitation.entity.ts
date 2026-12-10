@@ -8,6 +8,7 @@ import {
   PrimaryGeneratedColumn,
 } from 'typeorm';
 import { Page } from './page.entity';
+import type { AssignableRole, ContentGrant } from '../page-permissions';
 
 export type InvitationStatus =
   | 'pending'
@@ -41,9 +42,13 @@ export class PageInvitation {
   @Column()
   invitedBy: number;
 
-  /** Role the user gets when accepting */
-  @Column({ type: 'varchar', length: 10 })
-  role: 'admin' | 'editor';
+  /** Role the user gets when accepting. Grants are not active until then. */
+  @Column({ type: 'varchar', length: 20 })
+  role: AssignableRole;
+
+  /** Applied to the member only when this invitation is accepted. */
+  @Column({ type: 'simple-json', nullable: true })
+  grants: ContentGrant[] | null;
 
   @Column({ type: 'varchar', length: 10, default: 'pending' })
   status: InvitationStatus;

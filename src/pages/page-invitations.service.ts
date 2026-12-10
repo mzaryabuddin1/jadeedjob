@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -11,7 +10,12 @@ import { PageMember } from './entities/page-member.entity';
 import { PageInvitation } from './entities/page-invitation.entity';
 import { User } from 'src/users/entities/user.entity';
 import { NotificationService } from 'src/notification/notification.service';
-import { ASSIGNABLE_ROLES } from './page-permissions';
+import {
+  ASSIGNABLE_ROLES,
+  AssignableRole,
+  ROLE_LABELS,
+  effectiveContentGrants,
+} from './page-permissions';
 import { PagesService } from './pages.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -57,11 +61,13 @@ export class PageInvitationsService {
   async invite(
     pageId: number,
     requesterId: number,
-    target: { userId?: number; username?: string },
-    role: 'admin' | 'editor',
+    target: { userId?: number; username?: string; grants?: unknown },
+    role: AssignableRole,
   ) {
-    if (!ASSIGNABLE_ROLES.includes(role)) {
-      throw new BadRequestException('Role must be admin or editor');
+    if (!(ASSIGNABLE_ROLES as readonly string[]).includes(role)) {
+      throw new BadRequestException(
+        'Role must be admin, editor, or content_manager',
+      );
     }
 
     const { page, role: myRole } = await this.pagesService.requirePermission(
@@ -70,9 +76,12 @@ export class PageInvitationsService {
       'members.invite',
       'invite people',
     );
-    if (role === 'admin' && myRole !== 'owner') {
-      throw new ForbiddenException('Only the owner can invite an admin');
-    }
+    this.pagesService.assertCanAssign(myRole, role);
+    const grants = this.pagesService.grantsForRole(
+      role,
+      target.grants,
+      target.grants !== undefined,
+    );
 
     // who is being invited
     const username = target.username
@@ -119,6 +128,7 @@ export class PageInvitationsService {
         invitedUserId: invitee.id,
         invitedBy: requesterId,
         role,
+        grants,
         status: 'pending',
         expiresAt: new Date(Date.now() + this.validityDays * DAY_MS),
       }),
@@ -134,7 +144,7 @@ export class PageInvitationsService {
     // best effort - never fails the invitation
     void this.notificationService.notifyUser(invitee.id, {
       title: 'Page invitation',
-      body: `${this.displayName(inviter)} invited you to join "${page.page_name}" as ${role}`,
+      body: `${this.displayName(inviter)} invited you to join "${page.page_name}" as ${ROLE_LABELS[role]}`,
       data: {
         type: 'page_invitation',
         invitationId: invitation.id,
@@ -178,7 +188,7 @@ export class PageInvitationsService {
     );
   }
 
-  /** Owner cancels any pending invitation; an admin only editor invitations */
+  /** Owner cancels any. Page admin cancels Hiring manager and Content manager invitations. */
   async cancel(pageId: number, invitationId: number, requesterId: number) {
     const { role } = await this.pagesService.requirePermission(
       pageId,
@@ -196,11 +206,7 @@ export class PageInvitationsService {
         `Invitation is already ${invitation.status}`,
       );
     }
-    if (role === 'admin' && invitation.role !== 'editor') {
-      throw new ForbiddenException(
-        'An admin can cancel editor invitations only',
-      );
-    }
+    this.pagesService.assertCanAssign(role, invitation.role);
 
     await this.inviteRepo.update(
       { id: invitationId, status: 'pending' },
@@ -271,7 +277,12 @@ export class PageInvitationsService {
       }
 
       await manager.save(
-        manager.create(PageMember, { pageId, userId, role: invitation.role }),
+        manager.create(PageMember, {
+          pageId,
+          userId,
+          role: invitation.role,
+          grants: invitation.grants?.length ? invitation.grants : null,
+        }),
       );
       return page;
     });
@@ -282,7 +293,7 @@ export class PageInvitationsService {
     });
     void this.notificationService.notifyUser(invitation.invitedBy, {
       title: 'Invitation accepted',
-      body: `${this.displayName(me)} joined "${result.page_name}" as ${invitation.role}`,
+      body: `${this.displayName(me)} joined "${result.page_name}" as ${ROLE_LABELS[invitation.role]}`,
       data: {
         type: 'page_invitation_accepted',
         pageId,
@@ -297,8 +308,13 @@ export class PageInvitationsService {
     });
 
     return {
-      message: `You now have ${invitation.role} access to "${result.page_name}"`,
-      data: { pageId, role: invitation.role },
+      message: `You now have ${ROLE_LABELS[invitation.role]} access to "${result.page_name}"`,
+      data: {
+        pageId,
+        role: invitation.role,
+        roleLabel: ROLE_LABELS[invitation.role],
+        grants: effectiveContentGrants(invitation.role, invitation.grants),
+      },
     };
   }
 
@@ -361,6 +377,8 @@ export class PageInvitationsService {
       id: i.id,
       status: i.status,
       role: i.role,
+      roleLabel: ROLE_LABELS[i.role],
+      grants: i.grants ?? [],
       expiresAt: i.expiresAt,
       createdAt: i.createdAt,
       page: page

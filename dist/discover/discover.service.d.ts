@@ -76,6 +76,7 @@ export declare class DiscoverService {
                 isFollowing: boolean;
             };
             job: any;
+            format: "text" | "photos" | "videos";
             counts: {
                 likes: number;
                 comments: number;
@@ -138,6 +139,7 @@ export declare class DiscoverService {
                 isFollowing: boolean;
             };
             job: any;
+            format: "text" | "photos" | "videos";
             counts: {
                 likes: number;
                 comments: number;
@@ -178,6 +180,7 @@ export declare class DiscoverService {
                 isFollowing: boolean;
             };
             job: any;
+            format: "text" | "photos" | "videos";
             counts: {
                 likes: number;
                 comments: number;
@@ -228,6 +231,7 @@ export declare class DiscoverService {
                 isFollowing: boolean;
             };
             job: any;
+            format: "text" | "photos" | "videos";
             counts: {
                 likes: number;
                 comments: number;

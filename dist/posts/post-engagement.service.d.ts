@@ -36,7 +36,7 @@ export declare class PostEngagementService {
         data: import("src/follow/follow.service").PersonCard[];
         nextCursor: number;
     }>;
-    comment(userId: number, postId: number, text: string, parentId?: number): Promise<{
+    comment(userId: number, postId: number, text: string, parentId?: number, pageId?: number): Promise<{
         id: number;
         postId: number;
         parentId: number;
@@ -48,6 +48,13 @@ export declare class PostEngagementService {
             name: string;
             username: string;
             profile_photo: string;
+        };
+        page: {
+            id: number;
+            page_name: string;
+            username: string;
+            page_logo: string;
+            is_verified: boolean;
         };
         canDelete: boolean;
     }>;
@@ -69,6 +76,13 @@ export declare class PostEngagementService {
                 username: string;
                 profile_photo: string;
             };
+            page: {
+                id: number;
+                page_name: string;
+                username: string;
+                page_logo: string;
+                is_verified: boolean;
+            };
             canDelete: boolean;
         }[];
         nextCursor: number;
@@ -89,6 +103,13 @@ export declare class PostEngagementService {
                 name: string;
                 username: string;
                 profile_photo: string;
+            };
+            page: {
+                id: number;
+                page_name: string;
+                username: string;
+                page_logo: string;
+                is_verified: boolean;
             };
             canDelete: boolean;
         }[];
