@@ -70,7 +70,7 @@ export class JobApplicationController {
   @ApiOperation({
     summary: 'Applications for a job (employer only)',
     description:
-      'Only the employer side may call this: the user who posted the job, or - for a job posted under a page - the page owner / admin / editor (403 otherwise). Applicant objects never include private fields (password hash, FCM tokens, bank details...). Paginated, newest first: `{ data, total, totalPages, currentPage }`.',
+      'Only the employer side may call this: the user who posted the job, or - for a job posted under a page - the page owner / admin / editor (403 otherwise). Applicant objects never include private fields (password hash, FCM tokens, bank details...). Paginated: `{ data, total, totalPages, currentPage }`. Filter with `status` (`total` then counts only that status); sort with `sortBy` + `sortOrder` (default: newest first).',
   })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
   @ApiQuery({
@@ -80,17 +80,39 @@ export class JobApplicationController {
     example: 10,
     description: 'Default 10, max 100',
   })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    enum: ['all', 'pending', 'accepted', 'rejected'],
+  })
+  @ApiQuery({
+    name: 'sortBy',
+    required: false,
+    enum: ['createdAt', 'decidedAt', 'status', 'name', 'rating'],
+    description:
+      'createdAt = applied date (default), decidedAt = accept / reject date, name = applicant name, rating = applicant rating',
+  })
+  @ApiQuery({
+    name: 'sortOrder',
+    required: false,
+    enum: ['DESC', 'ASC'],
+    description: 'Default DESC (use ASC for A-Z names)',
+  })
   async getByJob(
     @Param('jobId', ParseIntPipe) jobId: number,
     @Req() req: any,
     @Query('page') page = 1,
     @Query('limit') limit = 10,
+    @Query('status') status?: string,
+    @Query('sortBy') sortBy?: string,
+    @Query('sortOrder') sortOrder?: string,
   ) {
     return this.jobAppService.getApplicationsByJob(
       jobId,
       req.user.id,
       +page,
       +limit,
+      { status, sortBy, sortOrder },
     );
   }
 

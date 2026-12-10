@@ -41,6 +41,14 @@ const PRIVATE_USER_FIELDS = [
     'rejection_reason',
     'isBanned',
 ];
+const APPLICATION_STATUSES = ['pending', 'accepted', 'rejected'];
+const APPLICATION_SORT_KEYS = [
+    'createdAt',
+    'decidedAt',
+    'status',
+    'name',
+    'rating',
+];
 let JobApplicationService = class JobApplicationService {
     constructor(jobAppRepo, jobRepo, userRepo, pageRepo, applicationNotifier) {
         this.jobAppRepo = jobAppRepo;
@@ -101,7 +109,19 @@ let JobApplicationService = class JobApplicationService {
             currentPage: page,
         };
     }
-    async getApplicationsByJob(jobId, userId, page = 1, limit = 10) {
+    async getApplicationsByJob(jobId, userId, page = 1, limit = 10, opts = {}) {
+        const status = opts.status && opts.status !== 'all' ? opts.status : undefined;
+        if (status && !APPLICATION_STATUSES.includes(status)) {
+            throw new common_1.BadRequestException(`status must be ${APPLICATION_STATUSES.join(', ')} or all`);
+        }
+        const sortBy = opts.sortBy || 'createdAt';
+        if (!APPLICATION_SORT_KEYS.includes(sortBy)) {
+            throw new common_1.BadRequestException(`sortBy must be one of: ${APPLICATION_SORT_KEYS.join(', ')}`);
+        }
+        const dir = String(opts.sortOrder || 'DESC').toUpperCase();
+        if (dir !== 'ASC' && dir !== 'DESC') {
+            throw new common_1.BadRequestException('sortOrder must be ASC or DESC');
+        }
         const job = await this.jobRepo.findOne({
             where: { id: jobId },
             select: ['id', 'createdBy', 'pageId'],
@@ -113,10 +133,17 @@ let JobApplicationService = class JobApplicationService {
         }
         const currentPage = Math.max(1, Math.floor(page) || 1);
         const take = Math.min(100, Math.max(1, Math.floor(limit) || 10));
+        const bySortKey = {
+            createdAt: { createdAt: dir },
+            decidedAt: { decidedAt: dir },
+            status: { status: dir },
+            name: { applicant: { firstName: dir, lastName: dir } },
+            rating: { applicant: { ratingAverage: dir, ratingCount: dir } },
+        };
         const [apps, total] = await this.jobAppRepo.findAndCount({
-            where: { jobId },
+            where: { jobId, ...(status ? { status } : {}) },
             relations: ['applicant'],
-            order: { createdAt: 'DESC', id: 'DESC' },
+            order: { ...bySortKey[sortBy], id: dir },
             skip: (currentPage - 1) * take,
             take,
         });

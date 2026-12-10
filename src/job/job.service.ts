@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, Brackets } from 'typeorm';
+import { Repository, In, Brackets, SelectQueryBuilder } from 'typeorm';
 import { Job } from './entities/job.entity';
 import { User } from '../users/entities/user.entity';
 import { NotificationService } from '../notification/notification.service';
@@ -459,6 +459,8 @@ export class JobService {
       lng,
       myjobs = false,
       scope,
+      pageId,
+      status,
     } = query;
 
     if (scope !== undefined && !['all', 'page', 'myposted'].includes(scope)) {
@@ -466,6 +468,27 @@ export class JobService {
     }
     /** "my jobs" list: `scope` implies it */
     const mine = myjobs === 'true' || scope !== undefined;
+
+    // an empty value means "not sent"
+    const wantedStatus = status && status !== 'all' ? status : undefined;
+    if (wantedStatus && !['active', 'closed'].includes(wantedStatus)) {
+      throw new BadRequestException('status must be active, closed or all');
+    }
+    if (wantedStatus && !mine) {
+      throw new BadRequestException('status works only on my jobs (send scope)');
+    }
+
+    // narrows scope=page to one page; without scope it is ignored as before
+    let onlyPageId: number | undefined;
+    if (scope !== undefined && pageId) {
+      if (scope !== 'page') {
+        throw new BadRequestException('pageId works only with scope=page');
+      }
+      onlyPageId = Number(pageId);
+      if (!Number.isInteger(onlyPageId) || onlyPageId < 1) {
+        throw new BadRequestException('pageId must be a positive number');
+      }
+    }
 
     // 🔹 GEO SEARCH (public jobs only)
     if (lat && lng && !mine) {
@@ -518,6 +541,18 @@ export class JobService {
       });
     }
 
+    if (onlyPageId) {
+      qb.andWhere('job.pageId = :onlyPageId', { onlyPageId });
+    }
+
+    // tab badges: same scope / page / category / search, before the status filter
+    const statusCounts = mine ? await this.countByStatus(qb.clone()) : null;
+    if (wantedStatus) {
+      qb.andWhere('job.isActive = :isActive', {
+        isActive: wantedStatus === 'active',
+      });
+    }
+
     const currentPage = Math.max(1, Number(page) || 1);
     const take = Math.min(100, Math.max(1, Number(limit) || 10));
 
@@ -554,7 +589,24 @@ export class JobService {
       total,
       totalPages: Math.ceil(total / take),
       currentPage,
+      ...(statusCounts ? { statusCounts } : {}),
     };
+  }
+
+  /** `closed` = not active, so active + closed always equals total */
+  private async countByStatus(qb: SelectQueryBuilder<Job>) {
+    const rows = await qb
+      .select('job.isActive', 'isActive')
+      .addSelect('COUNT(DISTINCT job.id)', 'n')
+      .groupBy('job.isActive')
+      .getRawMany();
+    const count = (active: boolean) =>
+      rows
+        .filter((r) => !!Number(r.isActive) === active)
+        .reduce((sum, r) => sum + Number(r.n), 0);
+    const active = count(true);
+    const closed = count(false);
+    return { total: active + closed, active, closed };
   }
 
   /** Application totals for the caller's own jobs. Jobs with no applicants are 0. */

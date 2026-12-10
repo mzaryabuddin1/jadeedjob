@@ -297,11 +297,28 @@ let JobService = JobService_1 = class JobService {
         };
     }
     async findJobs(query, userId) {
-        const { filter, page = 1, limit = 10, search, sortBy = 'createdAt', sortOrder = 'DESC', lat, lng, myjobs = false, scope, } = query;
+        const { filter, page = 1, limit = 10, search, sortBy = 'createdAt', sortOrder = 'DESC', lat, lng, myjobs = false, scope, pageId, status, } = query;
         if (scope !== undefined && !['all', 'page', 'myposted'].includes(scope)) {
             throw new common_1.BadRequestException('scope must be all, page or myposted');
         }
         const mine = myjobs === 'true' || scope !== undefined;
+        const wantedStatus = status && status !== 'all' ? status : undefined;
+        if (wantedStatus && !['active', 'closed'].includes(wantedStatus)) {
+            throw new common_1.BadRequestException('status must be active, closed or all');
+        }
+        if (wantedStatus && !mine) {
+            throw new common_1.BadRequestException('status works only on my jobs (send scope)');
+        }
+        let onlyPageId;
+        if (scope !== undefined && pageId) {
+            if (scope !== 'page') {
+                throw new common_1.BadRequestException('pageId works only with scope=page');
+            }
+            onlyPageId = Number(pageId);
+            if (!Number.isInteger(onlyPageId) || onlyPageId < 1) {
+                throw new common_1.BadRequestException('pageId must be a positive number');
+            }
+        }
         if (lat && lng && !mine) {
             return this.findNearbyJobs(query);
         }
@@ -341,6 +358,15 @@ let JobService = JobService_1 = class JobService {
                 search: `%${search}%`,
             });
         }
+        if (onlyPageId) {
+            qb.andWhere('job.pageId = :onlyPageId', { onlyPageId });
+        }
+        const statusCounts = mine ? await this.countByStatus(qb.clone()) : null;
+        if (wantedStatus) {
+            qb.andWhere('job.isActive = :isActive', {
+                isActive: wantedStatus === 'active',
+            });
+        }
         const currentPage = Math.max(1, Number(page) || 1);
         const take = Math.min(100, Math.max(1, Number(limit) || 10));
         qb.orderBy(`job.${this.safeSortColumn(sortBy)}`, this.safeSortOrder(sortOrder))
@@ -369,7 +395,21 @@ let JobService = JobService_1 = class JobService {
             total,
             totalPages: Math.ceil(total / take),
             currentPage,
+            ...(statusCounts ? { statusCounts } : {}),
         };
+    }
+    async countByStatus(qb) {
+        const rows = await qb
+            .select('job.isActive', 'isActive')
+            .addSelect('COUNT(DISTINCT job.id)', 'n')
+            .groupBy('job.isActive')
+            .getRawMany();
+        const count = (active) => rows
+            .filter((r) => !!Number(r.isActive) === active)
+            .reduce((sum, r) => sum + Number(r.n), 0);
+        const active = count(true);
+        const closed = count(false);
+        return { total: active + closed, active, closed };
     }
     async applicantCounts(jobIds) {
         const counts = new Map();

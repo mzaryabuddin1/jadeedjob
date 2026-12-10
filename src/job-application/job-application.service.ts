@@ -34,6 +34,15 @@ const PRIVATE_USER_FIELDS = [
   'isBanned',
 ];
 
+const APPLICATION_STATUSES = ['pending', 'accepted', 'rejected'];
+const APPLICATION_SORT_KEYS = [
+  'createdAt',
+  'decidedAt',
+  'status',
+  'name',
+  'rating',
+];
+
 @Injectable()
 export class JobApplicationService {
   constructor(
@@ -134,7 +143,25 @@ export class JobApplicationService {
     userId: number,
     page = 1,
     limit = 10,
+    opts: { status?: string; sortBy?: string; sortOrder?: string } = {},
   ) {
+    const status = opts.status && opts.status !== 'all' ? opts.status : undefined;
+    if (status && !APPLICATION_STATUSES.includes(status)) {
+      throw new BadRequestException(
+        `status must be ${APPLICATION_STATUSES.join(', ')} or all`,
+      );
+    }
+    const sortBy = opts.sortBy || 'createdAt';
+    if (!APPLICATION_SORT_KEYS.includes(sortBy)) {
+      throw new BadRequestException(
+        `sortBy must be one of: ${APPLICATION_SORT_KEYS.join(', ')}`,
+      );
+    }
+    const dir = String(opts.sortOrder || 'DESC').toUpperCase();
+    if (dir !== 'ASC' && dir !== 'DESC') {
+      throw new BadRequestException('sortOrder must be ASC or DESC');
+    }
+
     const job = await this.jobRepo.findOne({
       where: { id: jobId },
       select: ['id', 'createdBy', 'pageId'],
@@ -150,11 +177,19 @@ export class JobApplicationService {
     const currentPage = Math.max(1, Math.floor(page) || 1);
     const take = Math.min(100, Math.max(1, Math.floor(limit) || 10));
 
+    const bySortKey: Record<string, any> = {
+      createdAt: { createdAt: dir },
+      decidedAt: { decidedAt: dir },
+      status: { status: dir },
+      name: { applicant: { firstName: dir, lastName: dir } },
+      rating: { applicant: { ratingAverage: dir, ratingCount: dir } },
+    };
+
     const [apps, total] = await this.jobAppRepo.findAndCount({
-      where: { jobId },
+      where: { jobId, ...(status ? { status } : {}) },
       relations: ['applicant'],
       // id breaks ties, so a row never repeats or goes missing between pages
-      order: { createdAt: 'DESC', id: 'DESC' },
+      order: { ...bySortKey[sortBy], id: dir },
       skip: (currentPage - 1) * take,
       take,
     });

@@ -270,6 +270,8 @@ __decorate([
             'Every job includes `filterIds`, `filters` (`{ id, name, icon }`), `status`, and `editedAt` (null until a published job is actually edited).',
             '- **My jobs:** `myjobs=true` → only jobs created by the logged-in user (active + inactive, including closed). Each job includes `applicantsCount`.',
             '- **My jobs by who posted:** `scope=myposted` (posted by me as an individual), `scope=page` (jobs of the pages whose jobs I manage today - owner / admin / hiring manager - whoever posted them), `scope=all` (both). `scope` already means "my jobs", `myjobs=true` is not needed with it. Without `scope`, `myjobs=true` behaves as before (everything I created).',
+            '- **One page:** with `scope=page`, add `pageId=5` to see only that page (a page whose jobs you do not manage gives an empty list).',
+            '- **My jobs status:** `status=active` or `status=closed` (omit or `all` for both). My-jobs responses also carry `statusCounts: { total, active, closed }`, counted with the same scope, `pageId`, `filter` and `search` but before `status`, so tab badges stay stable.',
             '- **Nearby:** send `lat` + `lng` → adds `distance` (meters; null for remote jobs). Add `radiusKm` to limit results to that radius — without it, no radius filter is applied',
             '- **Category:** `filter=11` or `filter=1,11,17` → jobs tagged with any of these',
         ].join('\n'),
@@ -280,6 +282,18 @@ __decorate([
         required: false,
         enum: ['all', 'page', 'myposted'],
         description: 'My jobs only, split by who posted them',
+    }),
+    (0, swagger_1.ApiQuery)({
+        name: 'pageId',
+        required: false,
+        type: Number,
+        description: 'Only with `scope=page`: jobs of this one page',
+    }),
+    (0, swagger_1.ApiQuery)({
+        name: 'status',
+        required: false,
+        enum: ['all', 'active', 'closed'],
+        description: 'My jobs only',
     }),
     (0, swagger_1.ApiQuery)({
         name: 'filter',

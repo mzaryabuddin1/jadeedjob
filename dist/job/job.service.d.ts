@@ -81,6 +81,7 @@ export declare class JobService {
         totalPages: number;
         currentPage: number;
     }>;
+    private countByStatus;
     private applicantCounts;
     findJobById(id: number): Promise<{
         page: {

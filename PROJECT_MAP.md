@@ -122,7 +122,9 @@ Relationships to remember:
   `jobCategories()`.
 - **`GET /job`** query: `myjobs=true` (own jobs, active+inactive), `scope=myposted|page|all`
   (my jobs split by poster: personal by me / pages whose jobs I manage now, any poster / both;
-  implies my jobs; without it `myjobs=true` = everything I created), `filter=1,2`,
+  implies my jobs; without it `myjobs=true` = everything I created), `pageId` (only with
+  `scope=page`), `status=active|closed` (my jobs only; closed = `isActive` false; my-jobs
+  responses add `statusCounts {total,active,closed}` counted before `status`), `filter=1,2`,
   `search` (description LIKE), `lat`+`lng`, `radiusKm`, `page`, `limit` (max
   100), `sortBy` (whitelist: id, createdAt, updatedAt, title, salaryAmount,
   startDate, endDate; `distance` only with lat/lng), `sortOrder`.
@@ -326,7 +328,8 @@ edits / reactions, message search, archiving old messages.
 - "Employer side" of a job = the poster, or for a page job the page owner /
   member with role owner|admin|editor (`src/job/job-employer.util.ts` ->
   `isJobEmployer`). Only they may list applicants (`GET /job-application/job/:id?page&limit`,
-  paginated `{data,total,totalPages,currentPage}`, default 10, max 100; applicant objects
+  paginated `{data,total,totalPages,currentPage}`, default 10, max 100, `status=pending|accepted|rejected`,
+  `sortBy=createdAt|decidedAt|status|name|rating`, `sortOrder`; applicant objects
   stripped of private fields) and decide applications; they
   also cannot apply to that job.
 - `PATCH /job-application/:id/status {status: accepted|rejected}`: only from

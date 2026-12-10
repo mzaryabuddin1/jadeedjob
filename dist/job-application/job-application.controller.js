@@ -35,8 +35,8 @@ let JobApplicationController = class JobApplicationController {
     async getMyApplications(req, page = 1, limit = 10) {
         return this.jobAppService.getApplicationsByUser(req.user.id, +page, +limit);
     }
-    async getByJob(jobId, req, page = 1, limit = 10) {
-        return this.jobAppService.getApplicationsByJob(jobId, req.user.id, +page, +limit);
+    async getByJob(jobId, req, page = 1, limit = 10, status, sortBy, sortOrder) {
+        return this.jobAppService.getApplicationsByJob(jobId, req.user.id, +page, +limit, { status, sortBy, sortOrder });
     }
     async updateStatus(id, body, req) {
         return this.jobAppService.updateStatus(id, body.status, req.user.id);
@@ -85,7 +85,7 @@ __decorate([
     (0, common_1.Get)('job/:jobId'),
     (0, swagger_1.ApiOperation)({
         summary: 'Applications for a job (employer only)',
-        description: 'Only the employer side may call this: the user who posted the job, or - for a job posted under a page - the page owner / admin / editor (403 otherwise). Applicant objects never include private fields (password hash, FCM tokens, bank details...). Paginated, newest first: `{ data, total, totalPages, currentPage }`.',
+        description: 'Only the employer side may call this: the user who posted the job, or - for a job posted under a page - the page owner / admin / editor (403 otherwise). Applicant objects never include private fields (password hash, FCM tokens, bank details...). Paginated: `{ data, total, totalPages, currentPage }`. Filter with `status` (`total` then counts only that status); sort with `sortBy` + `sortOrder` (default: newest first).',
     }),
     (0, swagger_1.ApiQuery)({ name: 'page', required: false, type: Number, example: 1 }),
     (0, swagger_1.ApiQuery)({
@@ -95,12 +95,32 @@ __decorate([
         example: 10,
         description: 'Default 10, max 100',
     }),
+    (0, swagger_1.ApiQuery)({
+        name: 'status',
+        required: false,
+        enum: ['all', 'pending', 'accepted', 'rejected'],
+    }),
+    (0, swagger_1.ApiQuery)({
+        name: 'sortBy',
+        required: false,
+        enum: ['createdAt', 'decidedAt', 'status', 'name', 'rating'],
+        description: 'createdAt = applied date (default), decidedAt = accept / reject date, name = applicant name, rating = applicant rating',
+    }),
+    (0, swagger_1.ApiQuery)({
+        name: 'sortOrder',
+        required: false,
+        enum: ['DESC', 'ASC'],
+        description: 'Default DESC (use ASC for A-Z names)',
+    }),
     __param(0, (0, common_1.Param)('jobId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Req)()),
     __param(2, (0, common_1.Query)('page')),
     __param(3, (0, common_1.Query)('limit')),
+    __param(4, (0, common_1.Query)('status')),
+    __param(5, (0, common_1.Query)('sortBy')),
+    __param(6, (0, common_1.Query)('sortOrder')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, Object, Object, Object]),
+    __metadata("design:paramtypes", [Number, Object, Object, Object, String, String, String]),
     __metadata("design:returntype", Promise)
 ], JobApplicationController.prototype, "getByJob", null);
 __decorate([

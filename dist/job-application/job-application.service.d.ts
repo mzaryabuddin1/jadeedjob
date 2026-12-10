@@ -21,7 +21,11 @@ export declare class JobApplicationService {
         totalPages: number;
         currentPage: number;
     }>;
-    getApplicationsByJob(jobId: number, userId: number, page?: number, limit?: number): Promise<{
+    getApplicationsByJob(jobId: number, userId: number, page?: number, limit?: number, opts?: {
+        status?: string;
+        sortBy?: string;
+        sortOrder?: string;
+    }): Promise<{
         data: JobApplication[];
         total: number;
         totalPages: number;

@@ -9,7 +9,7 @@ export declare class JobApplicationController {
         totalPages: number;
         currentPage: number;
     }>;
-    getByJob(jobId: number, req: any, page?: number, limit?: number): Promise<{
+    getByJob(jobId: number, req: any, page?: number, limit?: number, status?: string, sortBy?: string, sortOrder?: string): Promise<{
         data: import("./entities/job-application.entity").JobApplication[];
         total: number;
         totalPages: number;
