@@ -36,7 +36,27 @@ let FilesController = class FilesController {
 exports.FilesController = FilesController;
 __decorate([
     (0, common_1.Post)('upload'),
-    (0, swagger_1.ApiOperation)({ summary: 'Upload a file' }),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Upload a public file (logo, photo, attachment)',
+        description: [
+            '`fileUrl` is on the live API, for example `https://api.jobsloot.com/uploads/<file>`.',
+            'A link that was saved earlier as `http://localhost:3000/uploads/...` is rewritten to that host when a public logo, photo, job picture, or post image is returned.',
+            'Verification documents do not use this endpoint. They stay in private storage and are never given a public URL.',
+        ].join('\n'),
+    }),
+    (0, swagger_1.ApiOkResponse)({
+        schema: {
+            type: 'object',
+            properties: {
+                message: { type: 'string', example: 'File uploaded successfully' },
+                fileName: { type: 'string', example: '1734000000000.png' },
+                fileUrl: {
+                    type: 'string',
+                    example: 'https://api.jobsloot.com/uploads/1734000000000.png',
+                },
+            },
+        },
+    }),
     (0, swagger_1.ApiConsumes)('multipart/form-data'),
     (0, swagger_1.ApiBody)({
         schema: {

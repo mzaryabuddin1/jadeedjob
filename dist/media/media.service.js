@@ -20,6 +20,7 @@ const fs_1 = require("fs");
 const path_1 = require("path");
 const typeorm_2 = require("typeorm");
 const media_file_entity_1 = require("./media-file.entity");
+const public_url_1 = require("../common/public-url");
 exports.MEDIA_DIR = './uploads/media';
 const ALLOWED = {
     'image/jpeg': { kind: 'image', sniff: 'jpeg', ext: '.jpg' },
@@ -72,7 +73,7 @@ let MediaService = MediaService_1 = class MediaService {
         this.timer = null;
     }
     publicUrl(filename) {
-        return `${process.env.APP_URL || 'http://localhost:3000'}/uploads/media/${filename}`;
+        return `${(0, public_url_1.publicOrigin)()}/uploads/media/${filename}`;
     }
     async register(userId, file) {
         const spec = ALLOWED[file.mimetype];

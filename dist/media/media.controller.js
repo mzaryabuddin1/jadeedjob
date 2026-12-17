@@ -40,7 +40,7 @@ __decorate([
         summary: 'Upload an image or video for a post / reel',
         description: [
             'Multipart field `file`. Images: JPG, PNG, WEBP, GIF (max 10 MB). Videos: MP4, MOV, WEBM (max 100 MB). The real file content is checked, not only its name.',
-            'Returns `{ id, kind, url, mimeType, size }`. Send the `id` in `mediaIds` of `POST /posts` (a reel needs exactly one video; send an image id as `thumbnailMediaId` for the cover).',
+            'Returns `{ id, kind, url, mimeType, size }`. `url` is `https://api.jobsloot.com/uploads/media/<file>`. Send the `id` in `mediaIds` of `POST /posts` (a reel needs exactly one video; send an image id as `thumbnailMediaId` for the cover).',
             'Files that no post uses within 24 hours are deleted automatically. Videos support seeking (HTTP range requests).',
         ].join('\n'),
     }),

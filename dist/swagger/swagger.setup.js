@@ -111,8 +111,10 @@ function setupSwagger(app) {
         'Job chat: for a personal job the poster answers; for a page job the page owner and every current admin / editor answer in the same thread (removed members lose access at once).',
         '',
         '### Live updates: Socket.io',
-        'Swagger cannot show sockets, so they are described here. Namespace **`/chat`**, same host and port as the API (e.g. `io("http://localhost:3000/chat", { auth: { token: "<JWT>" } })`). No token = disconnected.',
-        'Every connection joins the personal room `user:{id}` automatically, so there is nothing to join for the inbox.',
+        'Swagger cannot show sockets, so they are described here. Namespace **`/chat`** on the same host as the API: `io("https://api.jobsloot.com/chat", { auth: { token: "<JWT>" } })`. The engine path is `/socket.io`. A phone must not connect to localhost. No token, or a rejected token, disconnects at once.',
+        'Every connection joins the personal room `user:{id}` automatically. There is nothing else to join.',
+        'A new message is pushed to **both sides** as `message:new` as soon as it is saved: the applicant, and every current employer (the poster, or for a page job the owner, Page admin, and Hiring manager). Neither side has to refresh. Mute stops the push notification only; the socket event still arrives.',
+        'If the app says live updates are unavailable, the socket to `https://api.jobsloot.com/chat` is not connected. History and mute are ordinary REST calls and keep working. After reconnect, catch up with `GET /chat/conversations/:id/messages?after=<lastSeenId>`. The reverse proxy must forward the WebSocket `Upgrade` and `Connection` headers.',
         '',
         '**Server -> app (listen)**',
         '- `message:new` `{ conversationId, message }` - a new message (also echoed to your own other devices; dedupe by `message.id`)',
@@ -146,7 +148,7 @@ function setupSwagger(app) {
         'Typical flow: `GET /notifications/unread-count` for the badge, `GET /notifications` for the screen (infinite scroll with `before=<nextCursor>`), `POST /notifications/:id/read` when one is opened, open `path` (deep link) from the item.',
     ].join('\n'))
         .addTag('Ratings', 'Rate after job application')
-        .addTag('Files', 'File upload')
+        .addTag('Files', 'Public uploads. fileUrl uses https://api.jobsloot.com/uploads. Existing localhost logo and photo links are rewritten on read. Verification documents stay private.')
         .addTag('Firebase', 'Push notification helpers')
         .build();
     const fcmWebConfig = (0, fcm_token_button_1.readFcmWebConfig)();

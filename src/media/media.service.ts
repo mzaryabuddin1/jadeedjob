@@ -11,6 +11,7 @@ import { closeSync, openSync, promises as fs, readSync } from 'fs';
 import { join } from 'path';
 import { EntityManager, In, IsNull, LessThan, Repository } from 'typeorm';
 import { MediaFile, MediaKind } from './media-file.entity';
+import { publicOrigin } from 'src/common/public-url';
 
 export const MEDIA_DIR = './uploads/media';
 
@@ -77,7 +78,7 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   publicUrl(filename: string) {
-    return `${process.env.APP_URL || 'http://localhost:3000'}/uploads/media/${filename}`;
+    return `${publicOrigin()}/uploads/media/${filename}`;
   }
 
   /** Validate the file multer just stored and record it */

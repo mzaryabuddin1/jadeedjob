@@ -182,7 +182,7 @@ export class ConversationsController {
     description: [
       'Text: `{content}` (max 1000). Media: upload with `POST /files/upload`, then `{messageType:"image"|"video"|"audio"|"file", mediaUrl, content?}`.',
       'Send a unique `clientMsgId` and retry freely: the same id is stored once (`duplicate: true` on a repeat).',
-      'Members get it live as the socket event `message:new`; offline members get one merged push.',
+      'The applicant and every current employer receive it live as `message:new` on namespace `/chat` (`https://api.jobsloot.com/chat`) without refreshing. Mute does not stop that event. Offline members get one merged push.',
     ].join('\n'),
   })
   @ApiBody({

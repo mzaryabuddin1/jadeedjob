@@ -1,12 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { existsSync, unlinkSync } from 'fs';
 import { join } from 'path';
+import { publicOrigin } from 'src/common/public-url';
 
 @Injectable()
 export class FilesService {
-  // Return full URL path for the uploaded file
+  // Public file. Phones load this from the live API, never from localhost.
   getFileUrl(fileName: string): string {
-    return `${process.env.APP_URL || 'http://localhost:3000'}/uploads/${fileName}`;
+    return `${publicOrigin()}/uploads/${fileName}`;
   }
 
   // Delete a file if needed (for re-uploads or cleanup)

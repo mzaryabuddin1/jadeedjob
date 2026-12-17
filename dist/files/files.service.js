@@ -10,9 +10,10 @@ exports.FilesService = void 0;
 const common_1 = require("@nestjs/common");
 const fs_1 = require("fs");
 const path_1 = require("path");
+const public_url_1 = require("../common/public-url");
 let FilesService = class FilesService {
     getFileUrl(fileName) {
-        return `${process.env.APP_URL || 'http://localhost:3000'}/uploads/${fileName}`;
+        return `${(0, public_url_1.publicOrigin)()}/uploads/${fileName}`;
     }
     deleteFile(fileName) {
         const filePath = (0, path_1.join)(__dirname, '../../uploads', fileName);
