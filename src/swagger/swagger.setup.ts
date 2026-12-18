@@ -53,7 +53,9 @@ export function setupSwagger(app: INestApplication) {
         'applications are queued, ~30s later ONE push/email is sent (`3 people applied to your job "X" (12 total)`), busy jobs get at most one every ~2 min.',
         '',
         '### Social: profile, follow, posts & reels, discover',
-        '**Profile** (LinkedIn style): `GET|PATCH /users/me/profile` (headline, about, skills, links, open to work) and `POST|PATCH|DELETE /users/me/experience|education|certifications`. Anyone\'s public profile: `GET /users/:id/profile` (never shows contact details or documents).',
+        '**Profile** (LinkedIn style): `GET /users/me`, `GET /users/me/profile`, and `GET /users/:id/profile` return one document. Ratings and counts are numbers, lists are arrays, dates are `YYYY-MM-DD`. Public profiles omit contact details, bank details, grades, and documents. PATCH sends only changed fields; `null` clears an optional field. Validation errors are `errors: [{ field, message }]`.',
+        '**Account deletion**: `POST /users/me/deletion/send-otp` then `POST /users/me/deletion/confirm`. Owning a page returns 409 `PAGE_OWNERSHIP_CONFLICT` until `POST /pages/:pageId/transfer-ownership`. The account stays recoverable for 30 days (`POST /users/me/deletion/cancel`), then it is anonymized.',
+        '**Sharing**: profile JSON includes `shareUrl` = `https://jobsloot.com/users/{id}` and pages include `https://jobsloot.com/pages/{id}`. `GET /share/users/:id` and `GET /share/pages/:id` are the browser preview and the fallback when the app is not installed.',
         '**Follow** users and pages: `POST|DELETE /users/:id/follow`, `/pages/:id/follow`; lists `GET /users/:id/followers|following`, `/pages/:id/followers` (cursor paging).',
         '**Posts & reels** are one thing with a `kind`. Upload files with `POST /media/upload`, then publish with `POST /posts` (as yourself, or as a page with `pageId`; tag a job with `jobId`; `#hashtags` become searchable). A page publish needs the grant for the format: `text`, `photos`, or `videos`. Editing checks the grant again when media changes that format. Drafts stay on the device. Feeds: `GET /posts/feed`, `GET /reels/feed`, `GET /users/:id/posts`, `GET /pages/:id/posts`.',
         '**Engagement**: `POST|DELETE /posts/:id/like`, `POST /posts/:id/comments` (+ replies), `POST /posts/:id/share`. Send `pageId` on a comment to speak as that business (`comment_as_page` only; the acting page is returned on the comment and its replies). Likes/comments/follows notify the owner **in batches** ("Ali and 4 others liked your reel"), never one push each.',
@@ -75,7 +77,7 @@ export function setupSwagger(app: INestApplication) {
         '',
         '### Username',
         'Auto-generated at registration (first + last name + random string, e.g. `alikhan_k3f9a`), unique per user (also for Google/Facebook signups).',
-        '`GET /users/me/username` — current name + `canChangeNow` / `nextChangeAt`. `PATCH /users/me/username` — **first change is instant, then once every 7 days**.',
+        '`GET /users/me/username` — current name + `canChangeNow` / `nextChangeAt`. `PATCH /users/me/username` — **first change is instant, then once every 7 days**. Availability and the save are both case-insensitive. A taken name is 409 `USERNAME_TAKEN`. A cooldown is 400 and includes `nextChangeAt`.',
         '`GET /users/username-available?username=` — original availability response when `purpose` is omitted (no `match`, so it cannot enable Send).',
         '`purpose=claim_username` returns availability only, never account details. `purpose=invite_member` requires `pageId` and returns `{ match: { name, username, avatar } }` or `{ match: null }`.',
         '',
@@ -114,7 +116,14 @@ export function setupSwagger(app: INestApplication) {
       'Pages',
       'Business pages: Owner, Page admin, Hiring manager, Content manager grants, invitations, private verification',
     )
-    .addTag('Profile', 'LinkedIn-style profile: headline, about, experience, education, certifications')
+    .addTag(
+      'Profile',
+      'Same profile document on GET /users/me, /users/me/profile, and /users/{id}/profile. Public responses omit contact, bank, grades, and documents.',
+    )
+    .addTag(
+      'Sharing',
+      'Permanent https://jobsloot.com/users/{id} and /pages/{id} links. HTML previews at /share/users/{id} and /share/pages/{id}.',
+    )
     .addTag('Follow', 'Follow users and pages, followers / following lists')
     .addTag('Media', 'Upload images and videos for posts and reels')
     .addTag('Posts & Reels', 'Publish, feeds, likes, comments, shares')

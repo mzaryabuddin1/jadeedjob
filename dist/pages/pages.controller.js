@@ -501,6 +501,9 @@ let PagesController = class PagesController {
     leave(pageId, req) {
         return this.pagesService.leavePage(pageId, req.user.id);
     }
+    transferOwnership(pageId, body, req) {
+        return this.pagesService.transferOwnership(pageId, req.user.id, body.userId);
+    }
     removeMember(pageId, userId, req) {
         return this.pagesService.removeMember(pageId, userId, req.user.id);
     }
@@ -824,7 +827,7 @@ __decorate([
     (0, common_1.Delete)(':pageId/members/me'),
     (0, swagger_1.ApiOperation)({
         summary: 'Leave a page',
-        description: 'Any member except the owner (the owner deletes the page instead).',
+        description: 'Any member except the owner. The owner transfers ownership first (`POST /pages/{pageId}/transfer-ownership`).',
     }),
     __param(0, (0, common_1.Param)('pageId', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Req)()),
@@ -832,6 +835,41 @@ __decorate([
     __metadata("design:paramtypes", [Number, Object]),
     __metadata("design:returntype", void 0)
 ], PagesController.prototype, "leave", null);
+__decorate([
+    (0, common_1.Post)(':pageId/transfer-ownership'),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Transfer page ownership',
+        description: 'Owner only. `userId` must already be a member. They become the owner and you stay as Page admin. Required before account deletion when you own this page. The public link stays `https://jobsloot.com/pages/{id}`.',
+    }),
+    (0, swagger_1.ApiBody)({
+        schema: {
+            type: 'object',
+            required: ['userId'],
+            properties: { userId: { type: 'number', example: 35 } },
+        },
+    }),
+    (0, swagger_1.ApiResponse)({
+        status: 400,
+        schema: {
+            example: {
+                statusCode: 400,
+                message: 'Validation failed',
+                errors: [
+                    {
+                        field: 'userId',
+                        message: 'The new owner must already be a member of this page',
+                    },
+                ],
+            },
+        },
+    }),
+    __param(0, (0, common_1.Param)('pageId', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Body)(new joi_validation_pipe_1.JoiValidationPipe(joi_1.default.object({ userId: joi_1.default.number().integer().positive().required() })))),
+    __param(2, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Object, Object]),
+    __metadata("design:returntype", void 0)
+], PagesController.prototype, "transferOwnership", null);
 __decorate([
     (0, common_1.Delete)(':pageId/members/:userId'),
     (0, swagger_1.ApiOperation)({

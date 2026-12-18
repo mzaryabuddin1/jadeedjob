@@ -86,6 +86,7 @@ export declare class User {
     jobsCreated: Job[];
     filter_preferences: number[];
     notification_settings: NotificationSettings | null;
+    deletionRequestedAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
 }

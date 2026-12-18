@@ -36,6 +36,7 @@ import { ProfileModule } from './profile/profile.module';
 import { DiscoverModule } from './discover/discover.module';
 import { MediaModule } from './media/media.module';
 import { PostsModule } from './posts/posts.module';
+import { ShareModule } from './share/share.module';
 
 @Module({
   imports: [
@@ -94,6 +95,7 @@ import { PostsModule } from './posts/posts.module';
     DiscoverModule,
     MediaModule,
     PostsModule,
+    ShareModule,
   ],
   controllers: [AppController],
   providers: [

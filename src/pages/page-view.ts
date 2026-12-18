@@ -1,3 +1,4 @@
+import { pageShareUrl } from 'src/common/share-url';
 import { Page } from './entities/page.entity';
 import {
   CONTENT_ACCESS_VERSION,
@@ -60,6 +61,7 @@ export function toPageView(
 ) {
   const view: Record<string, any> = {};
   for (const f of PUBLIC_FIELDS) view[f] = (page as any)[f];
+  view.shareUrl = pageShareUrl(page.id);
 
   if (roleHasPermission(role, 'page.edit')) {
     for (const f of PRIVATE_FIELDS) view[f] = (page as any)[f];

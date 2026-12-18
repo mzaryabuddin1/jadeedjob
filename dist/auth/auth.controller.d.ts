@@ -92,6 +92,7 @@ export declare class AuthController {
             jobsCreated: import("../job/entities/job.entity").Job[];
             filter_preferences: number[];
             notification_settings: import("../notification/notification-settings").NotificationSettings | null;
+            deletionRequestedAt: Date | null;
             createdAt: Date;
             updatedAt: Date;
         };
@@ -180,6 +181,7 @@ export declare class AuthController {
             jobsCreated: import("../job/entities/job.entity").Job[];
             filter_preferences: number[];
             notification_settings: import("../notification/notification-settings").NotificationSettings | null;
+            deletionRequestedAt: Date | null;
             createdAt: Date;
             updatedAt: Date;
         };
@@ -269,6 +271,7 @@ export declare class AuthController {
             jobsCreated: import("../job/entities/job.entity").Job[];
             filter_preferences: number[];
             notification_settings: import("../notification/notification-settings").NotificationSettings | null;
+            deletionRequestedAt: Date | null;
             createdAt: Date;
             updatedAt: Date;
         };
@@ -373,6 +376,7 @@ export declare class AuthController {
             jobsCreated: import("../job/entities/job.entity").Job[];
             filter_preferences: number[];
             notification_settings: import("../notification/notification-settings").NotificationSettings | null;
+            deletionRequestedAt: Date | null;
             createdAt: Date;
             updatedAt: Date;
         };
@@ -480,6 +484,7 @@ export declare class AuthController {
             jobsCreated: import("../job/entities/job.entity").Job[];
             filter_preferences: number[];
             notification_settings: import("../notification/notification-settings").NotificationSettings | null;
+            deletionRequestedAt: Date | null;
             createdAt: Date;
             updatedAt: Date;
         };
@@ -580,6 +585,7 @@ export declare class AuthController {
             jobsCreated: import("../job/entities/job.entity").Job[];
             filter_preferences: number[];
             notification_settings: import("../notification/notification-settings").NotificationSettings | null;
+            deletionRequestedAt: Date | null;
             createdAt: Date;
             updatedAt: Date;
         };
@@ -665,6 +671,7 @@ export declare class AuthController {
             jobsCreated: import("../job/entities/job.entity").Job[];
             filter_preferences: number[];
             notification_settings: import("../notification/notification-settings").NotificationSettings | null;
+            deletionRequestedAt: Date | null;
             createdAt: Date;
             updatedAt: Date;
         };
@@ -751,6 +758,7 @@ export declare class AuthController {
             jobsCreated: import("../job/entities/job.entity").Job[];
             filter_preferences: number[];
             notification_settings: import("../notification/notification-settings").NotificationSettings | null;
+            deletionRequestedAt: Date | null;
             createdAt: Date;
             updatedAt: Date;
         };

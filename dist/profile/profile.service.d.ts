@@ -36,8 +36,8 @@ export declare class ProfileService {
         department: string;
         employment_type: string;
         location: any;
-        from_date: Date;
-        to_date: Date;
+        from_date: string;
+        to_date: string;
         currently_working: boolean;
         key_responsibilities: string;
         page: any;
@@ -50,8 +50,8 @@ export declare class ProfileService {
         department: string;
         employment_type: string;
         location: any;
-        from_date: Date;
-        to_date: Date;
+        from_date: string;
+        to_date: string;
         currently_working: boolean;
         key_responsibilities: string;
         page: any;
@@ -63,6 +63,7 @@ export declare class ProfileService {
     private oneExperience;
     private normalizeExperience;
     addEducation(userId: number, data: any): Promise<{
+        gpa_or_grade?: string;
         degree_document?: string;
         id: number;
         institution_name: string;
@@ -70,10 +71,10 @@ export declare class ProfileService {
         field_of_study: string;
         start_year: string;
         graduation_year: string;
-        gpa_or_grade: string;
         description: string;
     }>;
     updateEducation(userId: number, id: number, data: any): Promise<{
+        gpa_or_grade?: string;
         degree_document?: string;
         id: number;
         institution_name: string;
@@ -81,7 +82,6 @@ export declare class ProfileService {
         field_of_study: string;
         start_year: string;
         graduation_year: string;
-        gpa_or_grade: string;
         description: string;
     }>;
     removeEducation(userId: number, id: number): Promise<{
@@ -94,8 +94,8 @@ export declare class ProfileService {
         id: number;
         certification_name: string;
         issuing_institution: string;
-        certification_date: Date;
-        expiry_date: Date;
+        certification_date: string;
+        expiry_date: string;
         credential_id: string;
         credential_url: string;
     }>;
@@ -104,8 +104,8 @@ export declare class ProfileService {
         id: number;
         certification_name: string;
         issuing_institution: string;
-        certification_date: Date;
-        expiry_date: Date;
+        certification_date: string;
+        expiry_date: string;
         credential_id: string;
         credential_url: string;
     }>;
@@ -134,4 +134,5 @@ export declare class ProfileService {
     }[]>;
     private ownLanguage;
     private cleanLanguageName;
+    private anonymizeDeletedAccount;
 }

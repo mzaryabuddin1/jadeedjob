@@ -25,6 +25,8 @@ const page_entity_1 = require("../pages/entities/page.entity");
 const page_member_entity_1 = require("../pages/entities/page-member.entity");
 const follow_service_1 = require("../follow/follow.service");
 const post_entity_1 = require("../posts/entities/post.entity");
+const field_error_1 = require("../common/field-error");
+const share_url_1 = require("../common/share-url");
 const PROFILE_FIELDS = [
     'headline',
     'profile_photo',
@@ -86,9 +88,45 @@ const pick = (data, fields) => {
             out[f] = data[f];
     return out;
 };
-const cleanList = (list) => list
-    ? [...new Set(list.map((s) => String(s).trim()).filter(Boolean))].slice(0, 50)
-    : list;
+const cleanList = (list) => {
+    if (list == null)
+        return [];
+    return [...new Set(list.map((s) => String(s).trim()).filter(Boolean))].slice(0, 50);
+};
+const num = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+};
+const dateOnly = (value) => {
+    if (value == null || value === '')
+        return null;
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+        return value.slice(0, 10);
+    }
+    const d = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(d.getTime()))
+        return null;
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+};
+const iso = (value) => {
+    if (!value)
+        return null;
+    const d = value instanceof Date ? value : new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
+const yearNum = (value) => {
+    const n = Number(String(value ?? '').slice(0, 4));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+};
+const timeOf = (value) => {
+    if (!value)
+        return 0;
+    const t = new Date(value).getTime();
+    return Number.isNaN(t) ? 0 : t;
+};
 let ProfileService = class ProfileService {
     constructor(userRepo, expRepo, eduRepo, certRepo, langRepo, pageRepo, memberRepo, postRepo, followService) {
         this.userRepo = userRepo;
@@ -106,38 +144,50 @@ let ProfileService = class ProfileService {
         if (!user || user.isBanned)
             throw new common_1.NotFoundException('User not found');
         const isMe = targetId === viewerId;
+        if (user.deletionRequestedAt) {
+            const purgeAt = new Date(new Date(user.deletionRequestedAt).getTime() + share_url_1.ACCOUNT_RECOVERY_MS);
+            if (purgeAt.getTime() <= Date.now()) {
+                await this.anonymizeDeletedAccount(user.id);
+                throw new common_1.NotFoundException('User not found');
+            }
+            if (!isMe)
+                throw new common_1.NotFoundException('User not found');
+        }
         const experiences = [...(user.work_experience || [])].sort((a, b) => Number(b.currently_working) - Number(a.currently_working) ||
-            new Date(b.from_date ?? 0).getTime() -
-                new Date(a.from_date ?? 0).getTime());
+            timeOf(b.to_date || b.from_date) - timeOf(a.to_date || a.from_date) ||
+            b.id - a.id);
         const expPages = await this.pageCards(experiences.map((e) => e.pageId).filter(Boolean));
-        const educations = [...(user.education || [])].sort((a, b) => Number(b.graduation_year || 9999) - Number(a.graduation_year || 9999));
-        const certifications = [...(user.certifications || [])].sort((a, b) => new Date(b.certification_date ?? 0).getTime() -
-            new Date(a.certification_date ?? 0).getTime());
+        const educations = [...(user.education || [])].sort((a, b) => yearNum(b.graduation_year) - yearNum(a.graduation_year) ||
+            yearNum(b.start_year) - yearNum(a.start_year) ||
+            b.id - a.id);
+        const certifications = [...(user.certifications || [])].sort((a, b) => timeOf(b.certification_date) - timeOf(a.certification_date) ||
+            b.id - a.id);
         const view = {
             id: user.id,
             name: (0, follow_service_1.fullName)(user),
             firstName: user.firstName,
             lastName: user.lastName,
             username: user.username,
-            profile_photo: user.profile_photo,
-            cover_photo: user.cover_photo,
-            headline: user.headline,
-            about: user.professional_summary,
-            open_to_work: user.open_to_work,
+            shareUrl: (0, share_url_1.userShareUrl)(user.id),
+            profile_photo: user.profile_photo ?? null,
+            cover_photo: user.cover_photo ?? null,
+            headline: user.headline ?? null,
+            about: user.professional_summary ?? null,
+            open_to_work: !!user.open_to_work,
             location: {
                 city: user.cityEntity?.name ?? user.city ?? null,
                 state: user.state ?? null,
                 country: user.country?.name ?? user.contact_country ?? null,
             },
             links: {
-                linkedin: user.linkedin_url,
-                github: user.github_url,
-                portfolio: user.portfolio_url,
-                behance: user.behance_url,
-                facebook: user.facebook_url,
-                instagram: user.instagram_url,
-                twitter: user.twitter_url,
-                youtube: user.youtube_url,
+                linkedin: user.linkedin_url ?? null,
+                github: user.github_url ?? null,
+                portfolio: user.portfolio_url ?? null,
+                behance: user.behance_url ?? null,
+                facebook: user.facebook_url ?? null,
+                instagram: user.instagram_url ?? null,
+                twitter: user.twitter_url ?? null,
+                youtube: user.youtube_url ?? null,
             },
             skills: user.skills ?? [],
             technical_skills: user.technical_skills ?? [],
@@ -146,10 +196,13 @@ let ProfileService = class ProfileService {
             education: educations.map((e) => this.educationView(e, isMe)),
             certifications: certifications.map((c) => this.certificationView(c, isMe)),
             languages: await this.languageViews(user.id),
-            rating: { average: user.ratingAverage, count: user.ratingCount },
+            rating: {
+                average: num(user.ratingAverage),
+                count: num(user.ratingCount),
+            },
             stats: {
-                followers: user.followersCount,
-                following: user.followingCount,
+                followers: num(user.followersCount),
+                following: num(user.followingCount),
                 ...(await (0, post_entity_1.countContent)(this.postRepo, { userId: user.id }, isMe)),
             },
             pages: await this.managedPages(user.id),
@@ -159,20 +212,29 @@ let ProfileService = class ProfileService {
                     ? false
                     : await this.followService.isFollowing(viewerId, 'user', user.id),
             },
-            joinedAt: user.createdAt,
+            joinedAt: iso(user.createdAt),
         };
         if (isMe) {
+            const requestedAt = iso(user.deletionRequestedAt);
             view.private = {
-                email: user.email,
-                phone: user.phone,
-                alternate_phone: user.alternate_phone,
-                gender: user.gender,
-                date_of_birth: user.date_of_birth,
-                nationality: user.nationality,
-                address_line1: user.address_line1,
-                address_line2: user.address_line2,
-                postal_code: user.postal_code,
+                email: user.email ?? null,
+                phone: user.phone ?? null,
+                alternate_phone: user.alternate_phone ?? null,
+                gender: user.gender ?? null,
+                date_of_birth: dateOnly(user.date_of_birth),
+                nationality: user.nationality ?? null,
+                address_line1: user.address_line1 ?? null,
+                address_line2: user.address_line2 ?? null,
+                postal_code: user.postal_code ?? null,
             };
+            view.deletion = requestedAt
+                ? {
+                    requestedAt,
+                    recoverableUntil: iso(new Date(new Date(user.deletionRequestedAt).getTime() +
+                        share_url_1.ACCOUNT_RECOVERY_MS)),
+                    recoveryDays: 30,
+                }
+                : null;
         }
         return view;
     }
@@ -185,8 +247,8 @@ let ProfileService = class ProfileService {
             department: e.department,
             employment_type: e.employment_type,
             location: e.location ?? null,
-            from_date: e.from_date,
-            to_date: e.to_date,
+            from_date: dateOnly(e.from_date),
+            to_date: dateOnly(e.to_date),
             currently_working: e.currently_working,
             key_responsibilities: e.key_responsibilities,
             page: pageId ? (pages.get(pageId) ?? null) : null,
@@ -199,11 +261,15 @@ let ProfileService = class ProfileService {
             institution_name: e.institution_name,
             highest_qualification: e.highest_qualification,
             field_of_study: e.field_of_study,
-            start_year: e.start_year,
-            graduation_year: e.graduation_year,
-            gpa_or_grade: e.gpa_or_grade,
-            description: e.description,
-            ...(isMe ? { degree_document: e.degree_document } : {}),
+            start_year: e.start_year ?? null,
+            graduation_year: e.graduation_year ?? null,
+            description: e.description ?? null,
+            ...(isMe
+                ? {
+                    gpa_or_grade: e.gpa_or_grade ?? null,
+                    degree_document: e.degree_document ?? null,
+                }
+                : {}),
         };
     }
     certificationView(c, isMe) {
@@ -211,8 +277,8 @@ let ProfileService = class ProfileService {
             id: c.id,
             certification_name: c.certification_name,
             issuing_institution: c.issuing_institution,
-            certification_date: c.certification_date,
-            expiry_date: c.expiry_date,
+            certification_date: dateOnly(c.certification_date),
+            expiry_date: dateOnly(c.expiry_date),
             credential_id: c.credential_id,
             credential_url: c.credential_url,
             ...(isMe ? { certificate_file: c.certificate_file } : {}),
@@ -248,6 +314,7 @@ let ProfileService = class ProfileService {
                 username: p.username,
                 page_logo: p.page_logo,
                 is_verified: !!p.is_verified,
+                shareUrl: (0, share_url_1.pageShareUrl)(p.id),
             },
         ]));
     }
@@ -255,8 +322,11 @@ let ProfileService = class ProfileService {
         const members = await this.memberRepo.find({ where: { userId } });
         const pages = await this.pageCards(members.map((m) => m.pageId));
         return members
-            .map((m) => ({ ...pages.get(m.pageId), role: m.role }))
-            .filter((p) => p.id);
+            .map((m) => {
+            const card = pages.get(m.pageId);
+            return card ? { ...card, role: m.role } : null;
+        })
+            .filter((p) => !!p);
     }
     async updateProfile(userId, data) {
         const patch = pick(data, PROFILE_FIELDS);
@@ -322,20 +392,36 @@ let ProfileService = class ProfileService {
             v.pageId = null;
         }
         if (!v.company_name) {
-            throw new common_1.BadRequestException('company_name (or a pageId) is required');
+            (0, field_error_1.validationFailed)([
+                {
+                    field: 'company_name',
+                    message: 'company_name (or a pageId) is required',
+                },
+            ]);
         }
-        if (!v.designation)
-            throw new common_1.BadRequestException('designation is required');
-        if (!v.from_date)
-            throw new common_1.BadRequestException('from_date is required');
+        if (!v.designation) {
+            (0, field_error_1.validationFailed)([
+                { field: 'designation', message: 'designation is required' },
+            ]);
+        }
+        if (!v.from_date) {
+            (0, field_error_1.validationFailed)([{ field: 'from_date', message: 'from_date is required' }]);
+        }
         if (v.currently_working) {
             v.to_date = null;
         }
         else if (!v.to_date) {
-            throw new common_1.BadRequestException('to_date is required unless you currently work here');
+            (0, field_error_1.validationFailed)([
+                {
+                    field: 'to_date',
+                    message: 'to_date is required unless you currently work here',
+                },
+            ]);
         }
         else if (new Date(v.to_date) < new Date(v.from_date)) {
-            throw new common_1.BadRequestException('to_date cannot be before from_date');
+            (0, field_error_1.validationFailed)([
+                { field: 'to_date', message: 'to_date cannot be before from_date' },
+            ]);
         }
         v.currently_working = !!v.currently_working;
         return v;
@@ -369,12 +455,19 @@ let ProfileService = class ProfileService {
             ...pick(data, EDUCATION_FIELDS),
         };
         if (!v.institution_name) {
-            throw new common_1.BadRequestException('institution_name is required');
+            (0, field_error_1.validationFailed)([
+                { field: 'institution_name', message: 'institution_name is required' },
+            ]);
         }
-        if (v.start_year &&
-            /^\d{4}$/.test(v.graduation_year ?? '') &&
-            Number(v.start_year) > Number(v.graduation_year)) {
-            throw new common_1.BadRequestException('start_year cannot be after graduation_year');
+        const start = yearNum(v.start_year);
+        const graduated = yearNum(v.graduation_year);
+        if (start && graduated && graduated < start) {
+            (0, field_error_1.validationFailed)([
+                {
+                    field: 'graduation_year',
+                    message: 'graduation_year cannot be before start_year',
+                },
+            ]);
         }
         return v;
     }
@@ -407,12 +500,22 @@ let ProfileService = class ProfileService {
             ...pick(data, CERTIFICATION_FIELDS),
         };
         if (!v.certification_name) {
-            throw new common_1.BadRequestException('certification_name is required');
+            (0, field_error_1.validationFailed)([
+                {
+                    field: 'certification_name',
+                    message: 'certification_name is required',
+                },
+            ]);
         }
         if (v.certification_date &&
             v.expiry_date &&
             new Date(v.expiry_date) < new Date(v.certification_date)) {
-            throw new common_1.BadRequestException('expiry_date cannot be before certification_date');
+            (0, field_error_1.validationFailed)([
+                {
+                    field: 'expiry_date',
+                    message: 'expiry_date cannot be before certification_date',
+                },
+            ]);
         }
         return v;
     }
@@ -473,6 +576,29 @@ let ProfileService = class ProfileService {
         if (!name)
             throw new common_1.BadRequestException('language_name is required');
         return name.charAt(0).toUpperCase() + name.slice(1);
+    }
+    async anonymizeDeletedAccount(userId) {
+        await this.userRepo.update(userId, {
+            isBanned: true,
+            email: null,
+            phone: null,
+            firstName: 'Deleted',
+            lastName: 'User',
+            full_name: 'Deleted user',
+            username: `deleted_${userId}`,
+            profile_photo: null,
+            cover_photo: null,
+            headline: null,
+            professional_summary: null,
+            alternate_phone: null,
+            address_line1: null,
+            address_line2: null,
+            bank_name: null,
+            account_number: null,
+            iban: null,
+            branch_name: null,
+            swift_code: null,
+        });
     }
 };
 exports.ProfileService = ProfileService;

@@ -296,6 +296,14 @@ export class User {
   @Column({ type: 'json', nullable: true })
   notification_settings: NotificationSettings | null;
 
+  /**
+   * Set when the user confirms account deletion. The public profile is hidden
+   * immediately. `POST /users/me/deletion/cancel` restores the account until
+   * 30 days after this timestamp; after that the account is anonymized.
+   */
+  @Column({ type: 'datetime', nullable: true })
+  deletionRequestedAt: Date | null;
+
   // Auto timestamps
   @CreateDateColumn()
   createdAt: Date;

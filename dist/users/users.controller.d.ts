@@ -11,7 +11,28 @@ export declare class UsersController {
     constructor(usersService: UsersService, authService: AuthService, firebaseService: FirebaseService, pagesService: PagesService);
     updateMe(req: Request, body: any): Promise<{
         message: string;
-        user: import("./entities/user.entity").User;
+        user: any;
+    }>;
+    sendDeletionOtp(req: any): Promise<{
+        message: string;
+        expiresInSeconds: number;
+        otp: string;
+    }>;
+    confirmDeletion(req: any, body: {
+        code: string;
+        transfers?: {
+            pageId: number;
+            userId: number;
+        }[];
+    }): Promise<{
+        message: string;
+        requestedAt: string;
+        recoverableUntil: string;
+        recoveryDays: number;
+        behavior: string;
+    }>;
+    cancelDeletion(req: any): Promise<{
+        message: string;
     }>;
     getMyPreferences(req: any): Promise<{
         data: number[];

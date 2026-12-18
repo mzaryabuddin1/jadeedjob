@@ -10,6 +10,7 @@ import { UsersController } from './users.controller';
 import { AuthModule } from 'src/auth/auth.module';
 import { FirebaseModule } from 'src/firebase/firebase.module';
 import { PagesModule } from 'src/pages/pages.module';
+import { OtpModule } from 'src/otp/otp.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { PagesModule } from 'src/pages/pages.module';
     forwardRef(() => AuthModule),
     FirebaseModule,
     PagesModule,
+    OtpModule,
   ],
   controllers: [UsersController],
   providers: [UsersService],

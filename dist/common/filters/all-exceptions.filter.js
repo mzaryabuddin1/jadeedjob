@@ -21,8 +21,11 @@ let AllExceptionsFilter = AllExceptionsFilter_1 = class AllExceptionsFilter {
         let message = 'Internal server error';
         let error = 'Internal Server Error';
         let details = undefined;
+        let errors;
         let code;
         let field;
+        let nextChangeAt;
+        let pages;
         if (exception instanceof common_1.HttpException) {
             status = exception.getStatus();
             const body = exception.getResponse();
@@ -34,12 +37,20 @@ let AllExceptionsFilter = AllExceptionsFilter_1 = class AllExceptionsFilter {
                 const obj = body;
                 message = obj.message ?? obj.error ?? body;
                 error = obj.error ?? exception.name;
-                if (obj.errors)
+                if (Array.isArray(obj.errors)) {
+                    errors = obj.errors;
+                    details = obj.errors;
+                }
+                else if (obj.errors)
                     details = obj.errors;
                 if (typeof obj.code === 'string')
                     code = obj.code;
                 if (typeof obj.field === 'string')
                     field = obj.field;
+                if (typeof obj.nextChangeAt === 'string')
+                    nextChangeAt = obj.nextChangeAt;
+                if (Array.isArray(obj.pages))
+                    pages = obj.pages;
             }
         }
         else if (exception && typeof exception === 'object') {
@@ -73,7 +84,10 @@ let AllExceptionsFilter = AllExceptionsFilter_1 = class AllExceptionsFilter {
             message,
             ...(code ? { code } : {}),
             ...(field ? { field } : {}),
+            ...(errors ? { errors } : {}),
             ...(details ? { details } : {}),
+            ...(nextChangeAt ? { nextChangeAt } : {}),
+            ...(pages ? { pages } : {}),
             path: request.url,
             timestamp: new Date().toISOString(),
         });

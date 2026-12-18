@@ -144,6 +144,14 @@ export declare class PagesController {
     leave(pageId: number, req: any): Promise<{
         message: string;
     }>;
+    transferOwnership(pageId: number, body: {
+        userId: number;
+    }, req: any): Promise<{
+        message: string;
+        pageId: number;
+        ownerId: number;
+        previousOwnerRole: string;
+    }>;
     removeMember(pageId: number, userId: number, req: any): Promise<{
         message: string;
     }>;

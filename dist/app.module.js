@@ -39,6 +39,7 @@ const profile_module_1 = require("./profile/profile.module");
 const discover_module_1 = require("./discover/discover.module");
 const media_module_1 = require("./media/media.module");
 const posts_module_1 = require("./posts/posts.module");
+const share_module_1 = require("./share/share.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
@@ -96,6 +97,7 @@ exports.AppModule = AppModule = __decorate([
             discover_module_1.DiscoverModule,
             media_module_1.MediaModule,
             posts_module_1.PostsModule,
+            share_module_1.ShareModule,
         ],
         controllers: [app_controller_1.AppController],
         providers: [

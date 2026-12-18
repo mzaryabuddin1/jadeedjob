@@ -19,6 +19,7 @@ const users_controller_1 = require("./users.controller");
 const auth_module_1 = require("../auth/auth.module");
 const firebase_module_1 = require("../firebase/firebase.module");
 const pages_module_1 = require("../pages/pages.module");
+const otp_module_1 = require("../otp/otp.module");
 let UsersModule = class UsersModule {
 };
 exports.UsersModule = UsersModule;
@@ -35,6 +36,7 @@ exports.UsersModule = UsersModule = __decorate([
             (0, common_1.forwardRef)(() => auth_module_1.AuthModule),
             firebase_module_1.FirebaseModule,
             pages_module_1.PagesModule,
+            otp_module_1.OtpModule,
         ],
         controllers: [users_controller_1.UsersController],
         providers: [users_service_1.UsersService],

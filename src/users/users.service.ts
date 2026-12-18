@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  GoneException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -19,6 +20,14 @@ import {
   NotificationSettings,
   resolveNotificationSettings,
 } from 'src/notification/notification-settings';
+import { PagesService } from 'src/pages/pages.service';
+import { OtpService } from 'src/otp/otp.service';
+import { validationFailed } from 'src/common/field-error';
+import {
+  ACCOUNT_RECOVERY_DAYS,
+  ACCOUNT_RECOVERY_MS,
+  pageShareUrl,
+} from 'src/common/share-url';
 
 @Injectable()
 export class UsersService {
@@ -27,6 +36,8 @@ export class UsersService {
     private readonly userRepo: Repository<User>,
 
     private firebaseService: FirebaseService, // 👈 add this
+    private readonly pagesService: PagesService,
+    private readonly otpService: OtpService,
   ) {}
 
   async getUserById(id: number) {
@@ -152,10 +163,11 @@ export class UsersService {
       return invalid;
     }
 
-    const owner = await this.userRepo.findOne({
-      where: { username },
-      select: ['id'],
-    });
+    const owner = await this.userRepo
+      .createQueryBuilder('u')
+      .select(['u.id'])
+      .where('LOWER(u.username) = :username', { username })
+      .getOne();
     if (purpose === 'claim_username') {
       return {
         username,
@@ -198,22 +210,40 @@ export class UsersService {
     });
     if (!user) throw new NotFoundException('User not found');
 
-    if (user.username === username) {
-      throw new BadRequestException('This is already your username');
+    if (user.username?.toLowerCase() === username) {
+      validationFailed([
+        { field: 'username', message: 'This is already your username' },
+      ]);
     }
 
     const next = this.nextUsernameChangeAt(user.usernameChangedAt);
     if (next) {
-      throw new BadRequestException(
-        `You can change your username once every ${USERNAME_COOLDOWN_DAYS} days. Next change available at ${next.toISOString()}`,
-      );
+      const nextChangeAt = next.toISOString();
+      throw new BadRequestException({
+        message: `You can change your username once every ${USERNAME_COOLDOWN_DAYS} days. Next change available at ${nextChangeAt}`,
+        nextChangeAt,
+        errors: [
+          {
+            field: 'username',
+            message: `You can change your username again at ${nextChangeAt}`,
+          },
+        ],
+      });
     }
 
-    const taken = await this.userRepo.findOne({
-      where: { username },
-      select: ['id'],
-    });
-    if (taken) throw new ConflictException('Username already taken');
+    const taken = await this.userRepo
+      .createQueryBuilder('u')
+      .select(['u.id'])
+      .where('LOWER(u.username) = :username', { username })
+      .getOne();
+    if (taken && taken.id !== userId) {
+      throw new ConflictException({
+        message: 'Username already taken',
+        code: 'USERNAME_TAKEN',
+        field: 'username',
+        errors: [{ field: 'username', message: 'Username already taken' }],
+      });
+    }
 
     const changedAt = new Date();
     try {
@@ -224,7 +254,12 @@ export class UsersService {
     } catch (err: any) {
       // two people grabbing the same name at once: the unique index wins
       if (err?.code === 'ER_DUP_ENTRY') {
-        throw new ConflictException('Username already taken');
+        throw new ConflictException({
+          message: 'Username already taken',
+          code: 'USERNAME_TAKEN',
+          field: 'username',
+          errors: [{ field: 'username', message: 'Username already taken' }],
+        });
       }
       throw err;
     }
@@ -276,5 +311,108 @@ export class UsersService {
     }
 
     return user;
+  }
+
+  private deletionKey(userId: number) {
+    return `delete-account:${userId}`;
+  }
+
+  async sendDeletionOtp(userId: number) {
+    const user = await this.userRepo.findOne({
+      where: { id: userId },
+      select: ['id', 'phone'],
+    });
+    if (!user) throw new NotFoundException('User not found');
+    if (!user.phone) {
+      validationFailed([
+        {
+          field: 'phone',
+          message: 'Add a phone number before deleting this account',
+        },
+      ]);
+    }
+    const otp = this.otpService.generateOTP(this.deletionKey(userId), { userId }, 'phone');
+    return {
+      message: 'OTP sent to your phone',
+      expiresInSeconds: 300,
+      otp,
+    };
+  }
+
+  async confirmDeletion(
+    userId: number,
+    code: string,
+    transfers: { pageId: number; userId: number }[],
+  ) {
+    const key = this.deletionKey(userId);
+    const entry = this.otpService.getOtpEntry(key);
+    if (
+      !entry ||
+      entry.used ||
+      entry.code !== String(code).trim() ||
+      entry.expiresAt.getTime() < Date.now()
+    ) {
+      validationFailed([
+        { field: 'code', message: 'Invalid or expired code' },
+      ]);
+    }
+
+    const owned = await this.pagesService.listOwnedPages(userId);
+    const nextOwner = new Map(transfers.map((t) => [Number(t.pageId), Number(t.userId)]));
+    const missing = owned.filter((page) => !nextOwner.has(page.id));
+    if (missing.length) {
+      throw new ConflictException({
+        message: 'Transfer ownership of these pages before deleting the account',
+        code: 'PAGE_OWNERSHIP_CONFLICT',
+        pages: missing.map((page) => ({
+          id: page.id,
+          page_name: page.page_name,
+          username: page.username,
+          shareUrl: pageShareUrl(page.id),
+        })),
+      });
+    }
+
+    for (const page of owned) {
+      await this.pagesService.transferOwnership(
+        page.id,
+        userId,
+        nextOwner.get(page.id) as number,
+      );
+    }
+
+    const requestedAt = new Date();
+    await this.userRepo.update(userId, { deletionRequestedAt: requestedAt });
+    this.otpService.deleteOtp(key);
+    const recoverableUntil = new Date(requestedAt.getTime() + ACCOUNT_RECOVERY_MS);
+    return {
+      message: 'Account scheduled for deletion',
+      requestedAt: requestedAt.toISOString(),
+      recoverableUntil: recoverableUntil.toISOString(),
+      recoveryDays: ACCOUNT_RECOVERY_DAYS,
+      behavior:
+        'The public profile is hidden immediately. The account can be restored with POST /users/me/deletion/cancel until recoverableUntil. After that it is anonymized and cannot be restored. Owned pages must be transferred before this call succeeds.',
+    };
+  }
+
+  async cancelDeletion(userId: number) {
+    const user = await this.userRepo.findOne({
+      where: { id: userId },
+      select: ['id', 'deletionRequestedAt', 'isBanned'],
+    });
+    if (!user) throw new NotFoundException('User not found');
+    if (!user.deletionRequestedAt) {
+      return { message: 'This account is not scheduled for deletion' };
+    }
+    const purgeAt = new Date(
+      new Date(user.deletionRequestedAt).getTime() + ACCOUNT_RECOVERY_MS,
+    );
+    if (purgeAt.getTime() <= Date.now() || user.isBanned) {
+      throw new GoneException(
+        'The 30-day recovery window has ended. This account can no longer be restored',
+      );
+    }
+    await this.userRepo.update(userId, { deletionRequestedAt: null });
+    return { message: 'Account deletion cancelled' };
   }
 }

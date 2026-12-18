@@ -10,7 +10,14 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiOkResponse,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import Joi from 'joi';
 import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
@@ -26,25 +33,25 @@ const year = () =>
     .messages({ 'string.pattern.base': 'must be a 4-digit year' });
 
 const profileSchema = Joi.object({
-  headline: str(220).allow(''),
-  about: Joi.string().trim().max(3000).allow(''),
-  profile_photo: url().allow(''),
-  cover_photo: url().allow(''),
-  full_name: str(150),
-  city: str(100),
-  state: str(100),
-  contact_country: str(100),
-  skills: Joi.array().items(str(50)).max(50),
-  technical_skills: Joi.array().items(str(50)).max(50),
-  soft_skills: Joi.array().items(str(50)).max(50),
-  linkedin_url: url().allow(''),
-  github_url: url().allow(''),
-  portfolio_url: url().allow(''),
-  behance_url: url().allow(''),
-  facebook_url: url().allow(''),
-  instagram_url: url().allow(''),
-  twitter_url: url().allow(''),
-  youtube_url: url().allow(''),
+  headline: str(220).allow('', null),
+  about: Joi.string().trim().max(3000).allow('', null),
+  profile_photo: url().allow('', null),
+  cover_photo: url().allow('', null),
+  full_name: str(150).allow(null),
+  city: str(100).allow(null),
+  state: str(100).allow(null),
+  contact_country: str(100).allow(null),
+  skills: Joi.array().items(str(50)).max(50).allow(null),
+  technical_skills: Joi.array().items(str(50)).max(50).allow(null),
+  soft_skills: Joi.array().items(str(50)).max(50).allow(null),
+  linkedin_url: url().allow('', null),
+  github_url: url().allow('', null),
+  portfolio_url: url().allow('', null),
+  behance_url: url().allow('', null),
+  facebook_url: url().allow('', null),
+  instagram_url: url().allow('', null),
+  twitter_url: url().allow('', null),
+  youtube_url: url().allow('', null),
   open_to_work: Joi.boolean(),
 }).min(1);
 
@@ -68,8 +75,8 @@ const experienceFields = {
   from_date: Joi.date(),
   to_date: Joi.date().allow(null),
   currently_working: Joi.boolean(),
-  key_responsibilities: Joi.string().trim().max(3000),
-  experience_certificate: url(),
+  key_responsibilities: Joi.string().trim().max(3000).allow('', null),
+  experience_certificate: url().allow('', null),
 };
 const experienceCreate = Joi.object({
   ...experienceFields,
@@ -82,11 +89,11 @@ const educationFields = {
   institution_name: str(200),
   highest_qualification: str(150),
   field_of_study: str(150),
-  start_year: year(),
-  graduation_year: Joi.string().trim().max(10),
-  gpa_or_grade: str(30),
-  description: Joi.string().trim().max(2000),
-  degree_document: url(),
+  start_year: year().allow(null, ''),
+  graduation_year: Joi.string().trim().max(10).allow(null, ''),
+  gpa_or_grade: str(30).allow(null, ''),
+  description: Joi.string().trim().max(2000).allow(null, ''),
+  degree_document: url().allow('', null),
 };
 const educationCreate = Joi.object({
   ...educationFields,
@@ -99,9 +106,9 @@ const certificationFields = {
   issuing_institution: str(200),
   certification_date: Joi.date(),
   expiry_date: Joi.date().allow(null),
-  credential_id: str(100),
-  credential_url: url(),
-  certificate_file: url(),
+  credential_id: str(100).allow(null, ''),
+  credential_url: url().allow('', null),
+  certificate_file: url().allow('', null),
 };
 const certificationCreate = Joi.object({
   ...certificationFields,
@@ -122,6 +129,88 @@ const languageUpdate = Joi.object({
 
 const body = (schema: Joi.ObjectSchema) => Body(new JoiValidationPipe(schema));
 
+const fieldErrorExample = {
+  statusCode: 400,
+  error: 'Bad Request',
+  message: 'Validation failed',
+  errors: [{ field: 'to_date', message: 'to_date cannot be before from_date' }],
+};
+
+const profileResponse = {
+  type: 'object',
+  description:
+    'Same document from GET /users/me, GET /users/me/profile, and GET /users/{id}/profile. Public callers do not receive `private`, `deletion`, grades, or document URLs. Ratings and counts are numbers. Lists are arrays, never null. Dates are YYYY-MM-DD. `joinedAt` is ISO-8601.',
+  properties: {
+    id: { type: 'number', example: 29 },
+    name: { type: 'string' },
+    username: { type: 'string', nullable: true },
+    shareUrl: {
+      type: 'string',
+      example: 'https://jobsloot.com/users/29',
+    },
+    profile_photo: { type: 'string', nullable: true },
+    cover_photo: { type: 'string', nullable: true },
+    headline: { type: 'string', nullable: true },
+    about: { type: 'string', nullable: true },
+    open_to_work: { type: 'boolean' },
+    skills: { type: 'array', items: { type: 'string' } },
+    technical_skills: { type: 'array', items: { type: 'string' } },
+    soft_skills: { type: 'array', items: { type: 'string' } },
+    experience: {
+      type: 'array',
+      description:
+        'Current employment first, then previous employment from newest end date to oldest. Each row has `id`. `experience_certificate` is owner-only.',
+      items: { type: 'object' },
+    },
+    education: {
+      type: 'array',
+      description:
+        'Newest graduation year first. Each row has `id`. `gpa_or_grade` and `degree_document` are owner-only.',
+      items: { type: 'object' },
+    },
+    certifications: {
+      type: 'array',
+      description:
+        'Newest issue date first. Each row has `id`. `certificate_file` is owner-only. `expiry_date` is nullable.',
+      items: { type: 'object' },
+    },
+    languages: {
+      type: 'array',
+      description: 'Each row has `id`, `language_name`, and `proficiency`.',
+      items: { type: 'object' },
+    },
+    rating: {
+      type: 'object',
+      properties: {
+        average: { type: 'number', example: 0 },
+        count: { type: 'number', example: 0 },
+      },
+    },
+    stats: {
+      type: 'object',
+      properties: {
+        followers: { type: 'number' },
+        following: { type: 'number' },
+        posts: { type: 'number' },
+        reels: { type: 'number' },
+      },
+    },
+    pages: { type: 'array', items: { type: 'object' } },
+    joinedAt: { type: 'string', format: 'date-time', nullable: true },
+    private: {
+      type: 'object',
+      nullable: true,
+      description: 'Owner only. Contact and date of birth. Never bank details.',
+    },
+    deletion: {
+      type: 'object',
+      nullable: true,
+      description:
+        'Owner only. Null unless deletion was confirmed. `recoverableUntil` is 30 days after `requestedAt`.',
+    },
+  },
+};
+
 /** LinkedIn-style profile: headline, about, skills, experience, education, certifications, languages, links */
 @ApiTags('Profile')
 @ApiBearerAuth('JWT')
@@ -133,12 +222,24 @@ export class ProfileController {
 
   // static `me/...` routes first so `:userId` never swallows them
 
+  @Get('me')
+  @ApiOperation({
+    summary: 'My account profile',
+    description:
+      'Same document as `GET /users/me/profile`. Contact details are inside `private`. Bank details, grades on other people, and uploaded documents of other people are never included.',
+  })
+  @ApiOkResponse({ schema: profileResponse })
+  me(@Req() req: any) {
+    return this.profile.getProfile(req.user.id, req.user.id);
+  }
+
   @Get('me/profile')
   @ApiOperation({
     summary: 'My full profile',
     description:
-      'Same shape other people see, plus a `private` block (email, phone, DOB, address) and my document links.',
+      'Same shape as `GET /users/me` and the public profile, plus a `private` block (email, phone, DOB, address), my grades, and my document links. Bank details are not included. Send only changed fields on PATCH; `null` clears an optional field.',
   })
+  @ApiOkResponse({ schema: profileResponse })
   myProfile(@Req() req: any) {
     return this.profile.getProfile(req.user.id, req.user.id);
   }
@@ -147,8 +248,9 @@ export class ProfileController {
   @ApiOperation({
     summary: 'Edit my profile',
     description:
-      'headline, about, photos, location, skills (`technical_skills` = Professional skills, `soft_skills` = People skills, `skills` = general list), links (`portfolio_url` = website / portfolio, plus linkedin, github, behance, facebook, instagram, twitter, youtube), open_to_work. Experience / education / certifications / languages have their own endpoints below. Email/phone/username have their own flows.',
+      'Updates only the fields you send. `null` clears an optional text, photo, link, or skill list. Experience, education, certifications, and languages have their own endpoints. Email, phone, and username have their own flows. Gender and date of birth are cleared with `null` on `PATCH /users/me`. A bad value returns `errors: [{ field, message }]`.',
   })
+  @ApiResponse({ status: 400, schema: { example: fieldErrorExample } })
   @ApiBody({
     schema: {
       type: 'object',
@@ -193,8 +295,9 @@ export class ProfileController {
   @ApiOperation({
     summary: 'Add work experience',
     description:
-      '`designation` and `from_date` required; `company_name` or a JobsLoot `pageId` (links to the page profile). `to_date` required unless `currently_working` is true.',
+      '`designation` and `from_date` required; `company_name` or a JobsLoot `pageId`. `to_date` is required unless `currently_working` is true, and it cannot be before `from_date` (`errors[].field` = `to_date`). `null` clears `to_date` only when `currently_working` is true.',
   })
+  @ApiResponse({ status: 400, schema: { example: fieldErrorExample } })
   @ApiBody({
     schema: {
       type: 'object',
@@ -239,7 +342,22 @@ export class ProfileController {
   @Post('me/education')
   @ApiOperation({
     summary: 'Add education',
-    description: '`institution_name` required.',
+    description:
+      '`institution_name` required. `graduation_year` cannot be before `start_year`. `null` clears an optional year, grade, description, or document. The saved row includes every field plus `id`.',
+  })
+  @ApiResponse({
+    status: 400,
+    schema: {
+      example: {
+        ...fieldErrorExample,
+        errors: [
+          {
+            field: 'graduation_year',
+            message: 'graduation_year cannot be before start_year',
+          },
+        ],
+      },
+    },
   })
   @ApiBody({
     schema: {
@@ -282,7 +400,22 @@ export class ProfileController {
   @Post('me/certifications')
   @ApiOperation({
     summary: 'Add a certification',
-    description: '`certification_name` required.',
+    description:
+      '`certification_name` required. `expiry_date` is nullable and cannot be before `certification_date`. The saved row includes credential id, credential URL, dates, and `id`. `certificate_file` is returned only to the owner.',
+  })
+  @ApiResponse({
+    status: 400,
+    schema: {
+      example: {
+        ...fieldErrorExample,
+        errors: [
+          {
+            field: 'expiry_date',
+            message: 'expiry_date cannot be before certification_date',
+          },
+        ],
+      },
+    },
   })
   @ApiBody({
     schema: {
@@ -377,8 +510,9 @@ export class ProfileController {
   @ApiOperation({
     summary: 'Public profile of a user',
     description:
-      'Name, headline, about, location, links, skills, experience, education, certifications, rating, follower counts, managed pages and `viewer.isFollowing`. Never contains contact details, bank details or documents.',
+      'Same document as `GET /users/me`, without `private`, `deletion`, grades, bank details, contact details, or uploaded documents. `shareUrl` is the permanent `https://jobsloot.com/users/{id}` link. A profile scheduled for deletion returns 404.',
   })
+  @ApiOkResponse({ schema: profileResponse })
   userProfile(@Param('userId', ParseIntPipe) userId: number, @Req() req: any) {
     return this.profile.getProfile(userId, req.user.id);
   }

@@ -829,10 +829,47 @@ export class PagesController {
   @ApiOperation({
     summary: 'Leave a page',
     description:
-      'Any member except the owner (the owner deletes the page instead).',
+      'Any member except the owner. The owner transfers ownership first (`POST /pages/{pageId}/transfer-ownership`).',
   })
   leave(@Param('pageId', ParseIntPipe) pageId: number, @Req() req: any) {
     return this.pagesService.leavePage(pageId, req.user.id);
+  }
+
+  @Post(':pageId/transfer-ownership')
+  @ApiOperation({
+    summary: 'Transfer page ownership',
+    description:
+      'Owner only. `userId` must already be a member. They become the owner and you stay as Page admin. Required before account deletion when you own this page. The public link stays `https://jobsloot.com/pages/{id}`.',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['userId'],
+      properties: { userId: { type: 'number', example: 35 } },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    schema: {
+      example: {
+        statusCode: 400,
+        message: 'Validation failed',
+        errors: [
+          {
+            field: 'userId',
+            message: 'The new owner must already be a member of this page',
+          },
+        ],
+      },
+    },
+  })
+  transferOwnership(
+    @Param('pageId', ParseIntPipe) pageId: number,
+    @Body(new JoiValidationPipe(Joi.object({ userId: Joi.number().integer().positive().required() })))
+    body: { userId: number },
+    @Req() req: any,
+  ) {
+    return this.pagesService.transferOwnership(pageId, req.user.id, body.userId);
   }
 
   @Delete(':pageId/members/:userId')

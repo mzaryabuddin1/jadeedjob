@@ -2,6 +2,7 @@ import { ProfileService } from './profile.service';
 export declare class ProfileController {
     private readonly profile;
     constructor(profile: ProfileService);
+    me(req: any): Promise<Record<string, any>>;
     myProfile(req: any): Promise<Record<string, any>>;
     updateProfile(data: any, req: any): Promise<Record<string, any>>;
     addExperience(data: any, req: any): Promise<{
@@ -12,8 +13,8 @@ export declare class ProfileController {
         department: string;
         employment_type: string;
         location: any;
-        from_date: Date;
-        to_date: Date;
+        from_date: string;
+        to_date: string;
         currently_working: boolean;
         key_responsibilities: string;
         page: any;
@@ -26,8 +27,8 @@ export declare class ProfileController {
         department: string;
         employment_type: string;
         location: any;
-        from_date: Date;
-        to_date: Date;
+        from_date: string;
+        to_date: string;
         currently_working: boolean;
         key_responsibilities: string;
         page: any;
@@ -36,6 +37,7 @@ export declare class ProfileController {
         message: string;
     }>;
     addEducation(data: any, req: any): Promise<{
+        gpa_or_grade?: string;
         degree_document?: string;
         id: number;
         institution_name: string;
@@ -43,10 +45,10 @@ export declare class ProfileController {
         field_of_study: string;
         start_year: string;
         graduation_year: string;
-        gpa_or_grade: string;
         description: string;
     }>;
     updateEducation(id: number, data: any, req: any): Promise<{
+        gpa_or_grade?: string;
         degree_document?: string;
         id: number;
         institution_name: string;
@@ -54,7 +56,6 @@ export declare class ProfileController {
         field_of_study: string;
         start_year: string;
         graduation_year: string;
-        gpa_or_grade: string;
         description: string;
     }>;
     removeEducation(id: number, req: any): Promise<{
@@ -65,8 +66,8 @@ export declare class ProfileController {
         id: number;
         certification_name: string;
         issuing_institution: string;
-        certification_date: Date;
-        expiry_date: Date;
+        certification_date: string;
+        expiry_date: string;
         credential_id: string;
         credential_url: string;
     }>;
@@ -75,8 +76,8 @@ export declare class ProfileController {
         id: number;
         certification_name: string;
         issuing_institution: string;
-        certification_date: Date;
-        expiry_date: Date;
+        certification_date: string;
+        expiry_date: string;
         credential_id: string;
         credential_url: string;
     }>;

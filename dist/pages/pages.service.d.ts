@@ -112,4 +112,11 @@ export declare class PagesService {
     leavePage(pageId: number, userId: number): Promise<{
         message: string;
     }>;
+    listOwnedPages(userId: number): Promise<Page[]>;
+    transferOwnership(pageId: number, ownerId: number, newOwnerId: number): Promise<{
+        message: string;
+        pageId: number;
+        ownerId: number;
+        previousOwnerRole: string;
+    }>;
 }

@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CLEARABLE_TEXT_FIELDS = exports.EDIT_PAGE_FIELDS = exports.CREATE_PAGE_FIELDS = exports.PROFILE_GRANT_FIELDS = void 0;
 exports.toPageView = toPageView;
+const share_url_1 = require("../common/share-url");
 const page_permissions_1 = require("./page-permissions");
 const PUBLIC_FIELDS = [
     'id',
@@ -40,6 +41,7 @@ function toPageView(page, role, storedGrants = null) {
     const view = {};
     for (const f of PUBLIC_FIELDS)
         view[f] = page[f];
+    view.shareUrl = (0, share_url_1.pageShareUrl)(page.id);
     if ((0, page_permissions_1.roleHasPermission)(role, 'page.edit')) {
         for (const f of PRIVATE_FIELDS)
             view[f] = page[f];

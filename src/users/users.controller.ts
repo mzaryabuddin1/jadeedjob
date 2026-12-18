@@ -16,6 +16,7 @@ import {
   ApiBody,
   ApiOperation,
   ApiQuery,
+  ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { UsersService } from './users.service';
@@ -68,8 +69,18 @@ export class UsersController {
         },
         full_name: { type: 'string' },
         father_name: { type: 'string' },
-        gender: { type: 'string', enum: ['Male', 'Female', 'Other'] },
-        date_of_birth: { type: 'string', format: 'date' },
+        gender: {
+          type: 'string',
+          nullable: true,
+          enum: ['Male', 'Female', 'Other'],
+          description: '`null` clears it',
+        },
+        date_of_birth: {
+          type: 'string',
+          format: 'date',
+          nullable: true,
+          description: '`null` clears it',
+        },
         nationality: { type: 'string' },
         marital_status: {
           type: 'string',
@@ -127,8 +138,11 @@ export class UsersController {
 
         full_name: Joi.string().optional(),
         father_name: Joi.string().optional(),
-        gender: Joi.string().valid('Male', 'Female', 'Other').optional(),
-        date_of_birth: Joi.date().optional(),
+        gender: Joi.string()
+          .valid('Male', 'Female', 'Other')
+          .allow(null)
+          .optional(),
+        date_of_birth: Joi.date().allow(null).optional(),
         nationality: Joi.string().optional(),
         marital_status: Joi.string()
           .valid('Single', 'Married', 'Other')
@@ -217,10 +231,105 @@ export class UsersController {
         saved?.filter_preferences ?? newFilterPreferences;
     }
 
+    const { passwordHash, passwordSalt, ...safe } = updatedUser as any;
     return {
       message: 'Profile updated successfully',
-      user: updatedUser,
+      user: safe,
     };
+  }
+
+  @Post('me/deletion/send-otp')
+  @ApiOperation({
+    summary: 'Send the account-deletion code',
+    description:
+      'Sends a code to the phone on the account. Dev code is `123456`, valid for 5 minutes. Confirming does not delete the account yet: it hides the public profile and starts a 30-day recovery window.',
+  })
+  sendDeletionOtp(@Req() req: any) {
+    return this.usersService.sendDeletionOtp(req.user.id);
+  }
+
+  @Post('me/deletion/confirm')
+  @ApiOperation({
+    summary: 'Confirm account deletion',
+    description: [
+      'Body: `{ code, transfers?: [{ pageId, userId }] }`.',
+      'If you own business pages and `transfers` does not name a new owner for every one of them, the response is 409 `PAGE_OWNERSHIP_CONFLICT` with `pages`. Transfer first with `POST /pages/{pageId}/transfer-ownership`, or include the transfers here.',
+      'The new owner must already be a member. The previous owner becomes a Page admin.',
+      'On success the public profile is hidden immediately. `POST /users/me/deletion/cancel` restores it until `recoverableUntil` (30 days). After that the account is anonymized and cannot be restored.',
+    ].join('\n'),
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['code'],
+      properties: {
+        code: { type: 'string', example: '123456' },
+        transfers: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['pageId', 'userId'],
+            properties: {
+              pageId: { type: 'number' },
+              userId: { type: 'number', description: 'Existing member who becomes owner' },
+            },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'The user still owns business pages',
+    schema: {
+      example: {
+        statusCode: 409,
+        error: 'Conflict',
+        message: 'Transfer ownership of these pages before deleting the account',
+        code: 'PAGE_OWNERSHIP_CONFLICT',
+        pages: [
+          {
+            id: 4,
+            page_name: 'Acme Traders',
+            username: 'acme',
+            shareUrl: 'https://jobsloot.com/pages/4',
+          },
+        ],
+      },
+    },
+  })
+  confirmDeletion(
+    @Req() req: any,
+    @Body(
+      new JoiValidationPipe(
+        Joi.object({
+          code: Joi.string().trim().required(),
+          transfers: Joi.array()
+            .items(
+              Joi.object({
+                pageId: Joi.number().integer().positive().required(),
+                userId: Joi.number().integer().positive().required(),
+              }),
+            )
+            .default([]),
+        }),
+      ),
+    )
+    body: { code: string; transfers?: { pageId: number; userId: number }[] },
+  ) {
+    return this.usersService.confirmDeletion(
+      req.user.id,
+      body.code,
+      body.transfers ?? [],
+    );
+  }
+
+  @Post('me/deletion/cancel')
+  @ApiOperation({
+    summary: 'Cancel account deletion during the 30-day recovery window',
+  })
+  cancelDeletion(@Req() req: any) {
+    return this.usersService.cancelDeletion(req.user.id);
   }
 
   @Get('me/preferences')
@@ -243,9 +352,9 @@ export class UsersController {
   @ApiOperation({
     summary: 'Change my username',
     description: [
-      'First change is instant; after that **one change every 7 days** (400 with the next allowed time otherwise).',
+      'First change is instant; after that **one change every 7 days**. A cooldown is 400 with `nextChangeAt` (ISO-8601) and `errors[].field` = `username`.',
       USERNAME_RULES_TEXT + '.',
-      'Unique across all users (409 if taken). Input is lowercased; a leading `@` is ignored.',
+      'Uniqueness is checked again on save, case-insensitive (`Ali.Khan` and `ali.khan` are the same). 409 `USERNAME_TAKEN` if another account has it. A leading `@` is ignored.',
     ].join('\n'),
   })
   @ApiBody({

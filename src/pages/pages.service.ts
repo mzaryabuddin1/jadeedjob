@@ -673,7 +673,7 @@ export class PagesService {
     const page = await this.requirePage(pageId);
     if (page.ownerId === userId) {
       throw new BadRequestException(
-        'The owner cannot leave the page. Delete the page instead',
+        'The owner cannot leave the page. Transfer ownership first',
       );
     }
     const me = page.members.find((m) => m.userId === userId);
@@ -681,5 +681,66 @@ export class PagesService {
 
     await this.memberRepo.delete(me.id);
     return { message: 'You left the page' };
+  }
+
+  /** Pages this user still owns. Account deletion is blocked until this is empty. */
+  listOwnedPages(userId: number) {
+    return this.pageRepo.find({
+      where: { ownerId: userId },
+      select: ['id', 'page_name', 'username'],
+      order: { id: 'ASC' },
+    });
+  }
+
+  /**
+   * Move ownership to someone who is already a member.
+   * The previous owner stays on the page as a Page admin.
+   */
+  async transferOwnership(pageId: number, ownerId: number, newOwnerId: number) {
+    if (newOwnerId === ownerId) {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        errors: [{ field: 'userId', message: 'Choose a different member' }],
+      });
+    }
+    const page = await this.requirePage(pageId);
+    if (page.ownerId !== ownerId) {
+      throw new ForbiddenException('Only the owner can transfer this page');
+    }
+    const next = (page.members || []).find((m) => m.userId === newOwnerId);
+    if (!next || next.role === 'owner') {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        errors: [
+          {
+            field: 'userId',
+            message: 'The new owner must already be a member of this page',
+          },
+        ],
+      });
+    }
+    const current = (page.members || []).find((m) => m.userId === ownerId);
+    await this.pageRepo.manager.transaction(async (em) => {
+      await em.update(Page, pageId, { ownerId: newOwnerId });
+      await em.update(PageMember, next.id, { role: 'owner', grants: null });
+      if (current) {
+        await em.update(PageMember, current.id, { role: 'admin', grants: null });
+      } else {
+        await em.save(
+          em.create(PageMember, {
+            pageId,
+            userId: ownerId,
+            role: 'admin',
+            grants: null,
+          }),
+        );
+      }
+    });
+    return {
+      message: 'Ownership transferred',
+      pageId,
+      ownerId: newOwnerId,
+      previousOwnerRole: 'admin',
+    };
   }
 }
