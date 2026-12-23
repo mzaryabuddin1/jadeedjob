@@ -1,25 +1,13 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { FilesService } from './files.service';
-import { MulterModule } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
-import { extname } from 'path';
 import { FilesController } from './files.controller';
+import { UploadedFileRecord } from './entities/uploaded-file.entity';
 
 @Module({
-  imports: [
-    MulterModule.register({
-      storage: diskStorage({
-        destination: './uploads', // ✅ Folder where files are saved
-        filename: (req, file, callback) => {
-          // Unique file name: timestamp + original extension
-          const uniqueName = `${Date.now()}${extname(file.originalname)}`;
-          callback(null, uniqueName);
-        },
-      }),
-    }),
-  ],
+  imports: [TypeOrmModule.forFeature([UploadedFileRecord])],
   controllers: [FilesController],
   providers: [FilesService],
-  exports: [FilesService], // ✅ So other modules can use it
+  exports: [FilesService],
 })
 export class FilesModule {}

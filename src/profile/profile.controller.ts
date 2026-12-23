@@ -69,9 +69,11 @@ const experienceFields = {
   company_name: str(150),
   pageId: Joi.number().integer().positive().allow(null),
   designation: str(150),
-  department: str(100),
-  employment_type: Joi.string().valid(...EMPLOYMENT_TYPES),
-  location: str(150),
+  department: str(100).allow(null, ''),
+  employment_type: Joi.string()
+    .valid(...EMPLOYMENT_TYPES)
+    .allow(null, ''),
+  location: str(150).allow(null, ''),
   from_date: Joi.date(),
   to_date: Joi.date().allow(null),
   currently_working: Joi.boolean(),
@@ -87,8 +89,8 @@ const experienceUpdate = Joi.object(experienceFields).min(1);
 
 const educationFields = {
   institution_name: str(200),
-  highest_qualification: str(150),
-  field_of_study: str(150),
+  highest_qualification: str(150).allow(null, ''),
+  field_of_study: str(150).allow(null, ''),
   start_year: year().allow(null, ''),
   graduation_year: Joi.string().trim().max(10).allow(null, ''),
   gpa_or_grade: str(30).allow(null, ''),
@@ -103,8 +105,8 @@ const educationUpdate = Joi.object(educationFields).min(1);
 
 const certificationFields = {
   certification_name: str(200),
-  issuing_institution: str(200),
-  certification_date: Joi.date(),
+  issuing_institution: str(200).allow(null, ''),
+  certification_date: Joi.date().allow(null),
   expiry_date: Joi.date().allow(null),
   credential_id: str(100).allow(null, ''),
   credential_url: url().allow('', null),
@@ -322,7 +324,35 @@ export class ProfileController {
   }
 
   @Patch('me/experience/:id')
-  @ApiOperation({ summary: 'Edit an experience (send only what changes)' })
+  @ApiOperation({
+    summary: 'Edit an experience (send only what changes)',
+    description:
+      'Send only the fields that changed. Omitted fields stay as they are. `null` clears `department`, `employment_type`, `location`, `key_responsibilities`, `experience_certificate`, and `pageId`. `to_date` can be `null` only when `currently_working` is true. `designation`, `from_date`, and the company (`company_name` or `pageId`) cannot be cleared. The response is the saved row.',
+  })
+  @ApiOkResponse({ schema: { type: 'object' } })
+  @ApiResponse({ status: 400, schema: { example: fieldErrorExample } })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        company_name: { type: 'string', example: 'Acme Traders' },
+        pageId: { type: 'number', nullable: true, example: 3 },
+        designation: { type: 'string', example: 'Supervisor' },
+        department: { type: 'string', nullable: true },
+        employment_type: {
+          type: 'string',
+          enum: EMPLOYMENT_TYPES,
+          nullable: true,
+        },
+        location: { type: 'string', nullable: true, example: 'Karachi' },
+        from_date: { type: 'string', format: 'date', example: '2020-03-01' },
+        to_date: { type: 'string', format: 'date', nullable: true },
+        currently_working: { type: 'boolean' },
+        key_responsibilities: { type: 'string', nullable: true },
+        experience_certificate: { type: 'string', nullable: true },
+      },
+    },
+  })
   updateExperience(
     @Param('id', ParseIntPipe) id: number,
     @body(experienceUpdate) data: any,
@@ -380,7 +410,28 @@ export class ProfileController {
   }
 
   @Patch('me/education/:id')
-  @ApiOperation({ summary: 'Edit an education entry' })
+  @ApiOperation({
+    summary: 'Edit an education entry',
+    description:
+      'Send only the fields that changed. `null` clears `highest_qualification`, `field_of_study`, `start_year`, `graduation_year`, `gpa_or_grade`, `description`, and `degree_document`. `institution_name` cannot be cleared. `graduation_year` cannot be before `start_year`.',
+  })
+  @ApiOkResponse({ schema: { type: 'object' } })
+  @ApiResponse({ status: 400, schema: { example: fieldErrorExample } })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        institution_name: { type: 'string', example: 'University of Karachi' },
+        highest_qualification: { type: 'string', nullable: true },
+        field_of_study: { type: 'string', nullable: true },
+        start_year: { type: 'string', nullable: true, example: '2016' },
+        graduation_year: { type: 'string', nullable: true, example: '2020' },
+        gpa_or_grade: { type: 'string', nullable: true },
+        description: { type: 'string', nullable: true },
+        degree_document: { type: 'string', nullable: true },
+      },
+    },
+  })
   updateEducation(
     @Param('id', ParseIntPipe) id: number,
     @body(educationUpdate) data: any,
@@ -437,7 +488,27 @@ export class ProfileController {
   }
 
   @Patch('me/certifications/:id')
-  @ApiOperation({ summary: 'Edit a certification' })
+  @ApiOperation({
+    summary: 'Edit a certification',
+    description:
+      'Send only the fields that changed. `null` clears `issuing_institution`, `certification_date`, `expiry_date`, `credential_id`, `credential_url`, and `certificate_file`. `certification_name` cannot be cleared. `expiry_date` cannot be before `certification_date`.',
+  })
+  @ApiOkResponse({ schema: { type: 'object' } })
+  @ApiResponse({ status: 400, schema: { example: fieldErrorExample } })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        certification_name: { type: 'string', example: 'Forklift operator' },
+        issuing_institution: { type: 'string', nullable: true },
+        certification_date: { type: 'string', format: 'date', nullable: true },
+        expiry_date: { type: 'string', format: 'date', nullable: true },
+        credential_id: { type: 'string', nullable: true },
+        credential_url: { type: 'string', nullable: true },
+        certificate_file: { type: 'string', nullable: true },
+      },
+    },
+  })
   updateCertification(
     @Param('id', ParseIntPipe) id: number,
     @body(certificationUpdate) data: any,
@@ -489,7 +560,34 @@ export class ProfileController {
   }
 
   @Patch('me/languages/:id')
-  @ApiOperation({ summary: 'Edit a language (name and / or level)' })
+  @ApiOperation({
+    summary: 'Edit a language (name and / or level)',
+    description:
+      'Send `language_name`, `proficiency`, or both. Neither field can be cleared: omit a field to leave it unchanged. Levels: `basic`, `conversational`, `fluent`, `native`. A duplicate name is 409.',
+  })
+  @ApiOkResponse({
+    schema: {
+      type: 'object',
+      properties: {
+        id: { type: 'number' },
+        language_name: { type: 'string' },
+        proficiency: { type: 'string' },
+      },
+    },
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        language_name: { type: 'string', example: 'Urdu' },
+        proficiency: {
+          type: 'string',
+          enum: [...LANGUAGE_LEVELS],
+          example: 'fluent',
+        },
+      },
+    },
+  })
   updateLanguage(
     @Param('id', ParseIntPipe) id: number,
     @body(languageUpdate) data: any,

@@ -8,6 +8,7 @@ import { Job } from 'src/job/entities/job.entity';
 import { Page } from 'src/pages/entities/page.entity';
 import { JobApplication } from 'src/job-application/entities/job-application.entity';
 import { ChatEvents } from './chat-events.service';
+import { SafetyService } from 'src/safety/safety.service';
 export type OpenDto = {
     type: 'direct';
     userId: number;
@@ -32,7 +33,8 @@ export declare class ConversationsService {
     private readonly pageRepo;
     private readonly appRepo;
     private readonly events;
-    constructor(convRepo: Repository<Conversation>, memberRepo: Repository<ConversationMember>, msgRepo: Repository<ConversationMessage>, blockRepo: Repository<UserBlock>, userRepo: Repository<User>, jobRepo: Repository<Job>, pageRepo: Repository<Page>, appRepo: Repository<JobApplication>, events: ChatEvents);
+    private readonly safety;
+    constructor(convRepo: Repository<Conversation>, memberRepo: Repository<ConversationMember>, msgRepo: Repository<ConversationMessage>, blockRepo: Repository<UserBlock>, userRepo: Repository<User>, jobRepo: Repository<Job>, pageRepo: Repository<Page>, appRepo: Repository<JobApplication>, events: ChatEvents, safety: SafetyService);
     open(userId: number, dto: OpenDto): Promise<{
         id: number;
         type: import("./entities/conversation.entity").ConversationType;

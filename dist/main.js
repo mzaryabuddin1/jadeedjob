@@ -42,6 +42,7 @@ const all_exceptions_filter_1 = require("./common/filters/all-exceptions.filter"
 const public_upload_url_interceptor_1 = require("./common/interceptors/public-upload-url.interceptor");
 async function bootstrap() {
     const app = await core_1.NestFactory.create(app_module_1.AppModule);
+    app.getHttpAdapter().getInstance().set('trust proxy', 1);
     app.useGlobalFilters(new all_exceptions_filter_1.AllExceptionsFilter());
     app.useGlobalInterceptors(new public_upload_url_interceptor_1.PublicUploadUrlInterceptor());
     app.enableCors();

@@ -1,6 +1,7 @@
 import { Repository } from 'typeorm';
 import { Post } from './entities/post.entity';
 import { PostStatsDaily } from './entities/post-engagement.entities';
+import { PostAnalyticsEvent } from './entities/post-analytics-event.entity';
 import { PostsService } from './posts.service';
 import { PostStatsService } from './post-stats.service';
 import { Follow } from 'src/follow/follow.entity';
@@ -12,20 +13,23 @@ export type ViewEvent = {
     type: 'impression' | 'view';
     watchMs?: number;
     completed?: boolean;
+    eventId?: string;
 };
 export declare class PostAnalyticsService {
     private readonly postRepo;
     private readonly statsRepo;
+    private readonly eventRepo;
     private readonly followRepo;
     private readonly userRepo;
     private readonly pageRepo;
     private readonly posts;
     private readonly stats;
     private readonly pagesService;
-    constructor(postRepo: Repository<Post>, statsRepo: Repository<PostStatsDaily>, followRepo: Repository<Follow>, userRepo: Repository<User>, pageRepo: Repository<Page>, posts: PostsService, stats: PostStatsService, pagesService: PagesService);
+    constructor(postRepo: Repository<Post>, statsRepo: Repository<PostStatsDaily>, eventRepo: Repository<PostAnalyticsEvent>, followRepo: Repository<Follow>, userRepo: Repository<User>, pageRepo: Repository<Page>, posts: PostsService, stats: PostStatsService, pagesService: PagesService);
     record(viewerId: number, events: ViewEvent[]): Promise<{
         accepted: number;
         ignored: number;
+        duplicates: number;
     }>;
     private assertCanSee;
     private period;

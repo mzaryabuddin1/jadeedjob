@@ -27,7 +27,7 @@ export class NotificationsController {
   @ApiOperation({
     summary: 'My notifications (newest first)',
     description: [
-      'Cursor paging for infinite scroll: pass the previous `nextCursor` as `before` until `hasMore` is false.',
+      'Cursor paging for infinite scroll: pass the previous `nextCursor` as `before` until `hasMore` is false. `nextCursor` is a number, or `null` when there is no next page. Notification `id` is a number.',
       'Each item: `id`, `type`, `title`, `body`, `path` (deep link to open on tap), `data` (ids, names, ...), `read`, `readAt`, `createdAt`. The response also has `unreadCount` for the badge.',
       '`type` values: `job_created` (a new job in my interests), `job_application` (someone applied to my job), `application_accepted`, `new_follower`, `post_like`, `post_comment`, `page_invitation`, `page_invitation_accepted`, `page_verified`, `page_verification_rejected`, `page_unverified`. Chat messages are not here: they have their own inbox (`GET /chat/conversations`).',
       'Everything that is pushed is stored here too, even when push / email is turned off in settings.',

@@ -21,6 +21,9 @@ import { Conversation } from './entities/conversation.entity';
 import { ConversationMember } from './entities/conversation-member.entity';
 import { ConversationMessage } from './entities/conversation-message.entity';
 import { UserBlock } from './entities/user-block.entity';
+import { ChatAttachment } from './entities/chat-attachment.entity';
+import { ChatAttachmentsService } from './chat-attachments.service';
+import { SafetyModule } from 'src/safety/safety.module';
 
 @Module({
   imports: [
@@ -30,6 +33,7 @@ import { UserBlock } from './entities/user-block.entity';
       ConversationMember,
       ConversationMessage,
       UserBlock,
+      ChatAttachment,
       JobApplication,
       Job,
       Page,
@@ -40,12 +44,14 @@ import { UserBlock } from './entities/user-block.entity';
     }),
     NotificationModule,
     RealtimeModule,
+    SafetyModule,
   ],
   providers: [
     ChatService,
     ChatGateway,
     ConversationsService,
     MessagesService,
+    ChatAttachmentsService,
     ChatNotifier,
     ChatMigration,
   ],

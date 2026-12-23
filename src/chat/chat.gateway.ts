@@ -15,6 +15,7 @@ import { WsException } from '@nestjs/websockets';
 import { ChatService } from './chat.service';
 import { SendMessageDto } from './dto/send-message.dto';
 import { ChatEvents } from './chat-events.service';
+import { SessionService } from 'src/auth/session.service';
 import { ConversationsService } from './conversations.service';
 import { MessagesService, SendDto } from './messages.service';
 
@@ -30,7 +31,7 @@ type Ack<T> = { ok: true } & T | { ok: false; error: string; status: number };
  *   typing {conversationId, userId, isTyping}
  *
  * Client -> server (each answers with an ack `{ok:true,...}` / `{ok:false,error}`):
- *   conversation:send {conversationId, content?, mediaUrl?, messageType?, clientMsgId?}
+ *   conversation:send {conversationId, content?, attachmentId?, mediaUrl?, messageType?, clientMsgId?}
  *   conversation:typing {conversationId, isTyping}
  *   conversation:read {conversationId, messageId?}
  *
@@ -39,6 +40,9 @@ type Ack<T> = { ok: true } & T | { ok: false; error: string; status: number };
 @WebSocketGateway({
   namespace: 'chat',
   cors: { origin: '*' },
+  // Keep the socket alive through proxies that drop idle connections.
+  pingInterval: 10000,
+  pingTimeout: 20000,
 })
 export class ChatGateway
   implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
@@ -55,6 +59,7 @@ export class ChatGateway
     private readonly events: ChatEvents,
     private readonly conversations: ConversationsService,
     private readonly messages: MessagesService,
+    private readonly sessions: SessionService,
   ) {}
 
   afterInit(server: Server) {
@@ -73,7 +78,8 @@ export class ChatGateway
 
       const payload = this.jwtService.verify(token, {
         secret: process.env.JWT_SECRET,
-      });
+      }) as { id: number };
+      if (await this.sessions.isRevoked(token)) throw new Error('Logged out');
 
       (client as any).userId = payload.id;
       await client.join(`user:${payload.id}`);

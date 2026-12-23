@@ -13,9 +13,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
 
   catch(exception: unknown, host: ArgumentsHost) {
+    // Socket errors must not be turned into an HTTP response. Doing that
+    // closed the chat connection and the next REST call failed.
+    if (host.getType() !== 'http') {
+      this.logger.error(
+        `Non-HTTP ${host.getType()} error`,
+        exception instanceof Error ? exception.stack : String(exception),
+      );
+      return;
+    }
+
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
+    if (response.headersSent) return;
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] | Record<string, any> =
@@ -27,6 +38,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let field: string | undefined;
     let nextChangeAt: string | undefined;
     let pages: unknown;
+    let retryAfter: number | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -46,7 +58,22 @@ export class AllExceptionsFilter implements ExceptionFilter {
         if (typeof obj.field === 'string') field = obj.field;
         if (typeof obj.nextChangeAt === 'string') nextChangeAt = obj.nextChangeAt;
         if (Array.isArray(obj.pages)) pages = obj.pages;
+        if (Number.isFinite(Number(obj.retryAfter))) {
+          retryAfter = Math.max(1, Math.ceil(Number(obj.retryAfter)));
+        }
       }
+    } else if (
+      exception &&
+      typeof exception === 'object' &&
+      (exception as { name?: string }).name === 'MulterError'
+    ) {
+      const err = exception as { code?: string; message?: string };
+      status = HttpStatus.BAD_REQUEST;
+      error = 'Bad Request';
+      message =
+        err.code === 'LIMIT_FILE_SIZE'
+          ? 'The file is larger than the allowed size'
+          : err.message || 'The file could not be uploaded';
     } else if (exception && typeof exception === 'object') {
       const err = exception as any;
       // TypeORM QueryFailedError, driver errors, etc.
@@ -58,9 +85,6 @@ export class AllExceptionsFilter implements ExceptionFilter {
       error = err.name || err.code || 'Error';
       details = {
         code: err.code ?? err.driverError?.code,
-        errno: err.errno ?? err.driverError?.errno,
-        sqlState: err.sqlState ?? err.driverError?.sqlState,
-        sql: err.sql,
       };
       // Drop empty detail keys
       Object.keys(details).forEach((k) => {
@@ -76,10 +100,24 @@ export class AllExceptionsFilter implements ExceptionFilter {
       exception instanceof Error ? exception.stack : String(exception),
     );
 
+    if (status === 404 && typeof message === 'string' && message.startsWith('Cannot ')) {
+      message = 'Not found';
+    }
+
+    if (status === 429) {
+      const header = Number(response.getHeader('Retry-After'));
+      if (!retryAfter && Number.isFinite(header) && header > 0) {
+        retryAfter = Math.ceil(header);
+      }
+      if (!retryAfter) retryAfter = 60;
+      response.setHeader('Retry-After', String(retryAfter));
+    }
+
     response.status(status).json({
       statusCode: status,
       error,
       message,
+      ...(retryAfter ? { retryAfter } : {}),
       ...(code ? { code } : {}),
       ...(field ? { field } : {}),
       ...(errors ? { errors } : {}),

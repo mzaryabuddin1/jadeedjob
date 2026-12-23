@@ -17,13 +17,16 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ConversationsController = void 0;
 const common_1 = require("@nestjs/common");
+const platform_express_1 = require("@nestjs/platform-express");
 const swagger_1 = require("@nestjs/swagger");
 const throttler_1 = require("@nestjs/throttler");
 const joi_1 = __importDefault(require("joi"));
+const multer_1 = require("multer");
 const jwt_auth_guard_1 = require("../auth/jwt-auth.guard");
 const joi_validation_pipe_1 = require("../common/pipes/joi-validation.pipe");
 const conversations_service_1 = require("./conversations.service");
 const messages_service_1 = require("./messages.service");
+const chat_attachments_service_1 = require("./chat-attachments.service");
 const id = () => joi_1.default.number().integer().positive();
 const openSchema = joi_1.default.object({
     type: joi_1.default.string().valid('direct', 'job').required(),
@@ -36,6 +39,7 @@ const openSchema = joi_1.default.object({
 const sendSchema = joi_1.default.object({
     content: joi_1.default.string().allow(''),
     mediaUrl: joi_1.default.string().max(2000),
+    attachmentId: joi_1.default.number().integer().positive(),
     messageType: joi_1.default.string().valid('text', 'image', 'video', 'audio', 'file'),
     clientMsgId: joi_1.default.string().max(64),
 });
@@ -50,9 +54,10 @@ const cursor = () => (t, k, d) => {
     (0, swagger_1.ApiQuery)({ name: 'limit', required: false, example: 30, description: 'max 100' })(t, k, d);
 };
 let ConversationsController = class ConversationsController {
-    constructor(conversations, messages) {
+    constructor(conversations, messages, attachments) {
         this.conversations = conversations;
         this.messages = messages;
+        this.attachments = attachments;
     }
     open(body, req) {
         return this.conversations.open(req.user.id, body);
@@ -65,6 +70,16 @@ let ConversationsController = class ConversationsController {
     }
     unread(req) {
         return this.conversations.unreadTotal(req.user.id);
+    }
+    uploadAttachment(file, req) {
+        return this.attachments.upload(req.user.id, file);
+    }
+    async attachmentFile(id, req) {
+        const file = await this.attachments.file(req.user.id, id);
+        return new common_1.StreamableFile(file.stream, {
+            type: file.mimeType,
+            disposition: `inline; filename="${file.originalName.replace(/"/g, '')}"`,
+        });
     }
     blocks(req) {
         return this.conversations.listBlocks(req.user.id);
@@ -160,6 +175,40 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], ConversationsController.prototype, "unread", null);
 __decorate([
+    (0, common_1.Post)('attachments'),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Upload a private chat attachment',
+        description: [
+            'JWT required. Multipart field `file`.',
+            'Images JPG/PNG/WEBP/GIF max 10 MB. Videos MP4/MOV/WEBM max 100 MB. Audio MP3/M4A/AAC/WAV max 20 MB. PDF max 10 MB.',
+            'Returns `{ id, filePath, fileUrl }`. Send `attachmentId` with the message. The file is not public: download with `GET /chat/attachments/{id}/file` and a JWT. Only the uploader, and later the people in that chat, can open it.',
+            'Retry: a retry uploads a new file and returns a new id. Unused uploads are deleted after 24 hours.',
+        ].join('\n'),
+    }),
+    (0, swagger_1.ApiConsumes)('multipart/form-data'),
+    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file', {
+        storage: (0, multer_1.memoryStorage)(),
+        limits: { fileSize: chat_attachments_service_1.CHAT_ATTACHMENT_MAX_BYTES },
+    })),
+    __param(0, (0, common_1.UploadedFile)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", void 0)
+], ConversationsController.prototype, "uploadAttachment", null);
+__decorate([
+    (0, common_1.Get)('attachments/:id/file'),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Download a private chat attachment',
+        description: 'JWT required. The uploader can download it before sending. After it is sent, every current member of that chat can download it.',
+    }),
+    __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Object]),
+    __metadata("design:returntype", Promise)
+], ConversationsController.prototype, "attachmentFile", null);
+__decorate([
     (0, common_1.Get)('blocks'),
     (0, swagger_1.ApiOperation)({ summary: 'People I blocked' }),
     __param(0, (0, common_1.Req)()),
@@ -218,7 +267,7 @@ __decorate([
     (0, swagger_1.ApiOperation)({
         summary: 'Send a message (REST fallback of the socket event)',
         description: [
-            'Text: `{content}` (max 1000). Media: upload with `POST /files/upload`, then `{messageType:"image"|"video"|"audio"|"file", mediaUrl, content?}`.',
+            'Text: `{content}` (max 1000). Media: upload with `POST /chat/attachments`, then `{messageType:"image"|"video"|"audio"|"file", attachmentId, content?}`. Older apps may still send a public `mediaUrl`.',
             'Send a unique `clientMsgId` and retry freely: the same id is stored once (`duplicate: true` on a repeat).',
             'The applicant and every current employer receive it live as `message:new` on namespace `/chat` (`https://api.jobsloot.com/chat`) without refreshing. Mute does not stop that event. Offline members get one merged push.',
         ].join('\n'),
@@ -229,6 +278,7 @@ __decorate([
             properties: {
                 content: { type: 'string', example: 'Is the job still open?' },
                 mediaUrl: { type: 'string' },
+                attachmentId: { type: 'number', example: 8 },
                 messageType: { type: 'string', enum: ['text', 'image', 'video', 'audio', 'file'], default: 'text' },
                 clientMsgId: { type: 'string', example: 'a1b2c3' },
             },
@@ -294,6 +344,7 @@ exports.ConversationsController = ConversationsController = __decorate([
     (0, throttler_1.Throttle)({ default: { limit: 300, ttl: 60000 } }),
     (0, common_1.Controller)('chat'),
     __metadata("design:paramtypes", [conversations_service_1.ConversationsService,
-        messages_service_1.MessagesService])
+        messages_service_1.MessagesService,
+        chat_attachments_service_1.ChatAttachmentsService])
 ], ConversationsController);
 //# sourceMappingURL=conversations.controller.js.map

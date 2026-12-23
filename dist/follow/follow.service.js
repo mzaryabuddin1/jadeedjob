@@ -20,13 +20,15 @@ const follow_entity_1 = require("./follow.entity");
 const user_entity_1 = require("../users/entities/user.entity");
 const page_entity_1 = require("../pages/entities/page.entity");
 const follow_notifier_1 = require("./follow-notifier");
+const profile_block_entity_1 = require("../safety/entities/profile-block.entity");
 const fullName = (u) => `${u?.firstName ?? ''} ${u?.lastName ?? ''}`.trim();
 exports.fullName = fullName;
 let FollowService = class FollowService {
-    constructor(followRepo, userRepo, pageRepo, notifier) {
+    constructor(followRepo, userRepo, pageRepo, blockRepo, notifier) {
         this.followRepo = followRepo;
         this.userRepo = userRepo;
         this.pageRepo = pageRepo;
+        this.blockRepo = blockRepo;
         this.notifier = notifier;
     }
     async follow(followerId, type, targetId) {
@@ -97,6 +99,11 @@ let FollowService = class FollowService {
         }
         else if (!(await this.pageRepo.exist({ where: { id: targetId } }))) {
             throw new common_1.NotFoundException('Page not found');
+        }
+        if (await this.blockRepo.exist({
+            where: { blockerId: followerId, targetType: type, targetId },
+        })) {
+            throw new common_1.BadRequestException('Unblock this profile before following it');
         }
     }
     async followersCount(type, targetId) {
@@ -277,7 +284,9 @@ exports.FollowService = FollowService = __decorate([
     __param(0, (0, typeorm_1.InjectRepository)(follow_entity_1.Follow)),
     __param(1, (0, typeorm_1.InjectRepository)(user_entity_1.User)),
     __param(2, (0, typeorm_1.InjectRepository)(page_entity_1.Page)),
+    __param(3, (0, typeorm_1.InjectRepository)(profile_block_entity_1.ProfileBlock)),
     __metadata("design:paramtypes", [typeorm_2.Repository,
+        typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,
         follow_notifier_1.FollowNotifier])

@@ -70,11 +70,18 @@ export class UsersService {
   }
 
   async getUserPreference(userId: number) {
+    // Select only this column. Loading the user entity pulls every eager
+    // relation, and a missing row used to throw on `user.filter_preferences`.
     const user = await this.userRepo.findOne({
       where: { id: userId },
+      select: ['id', 'filter_preferences'],
     });
+    if (!user) throw new NotFoundException('User not found');
 
-    return { data: user.filter_preferences ?? [] };
+    const data = (user.filter_preferences ?? [])
+      .map((id) => Number(id))
+      .filter((id) => Number.isInteger(id) && id > 0);
+    return { data };
   }
 
   async getNotificationSettings(userId: number): Promise<NotificationSettings> {

@@ -210,10 +210,12 @@ export class ApplicationNotifier implements OnModuleInit {
 
     const job = await this.jobRepo.findOne({
       where: { id: jobId },
-      select: ['id', 'title', 'isActive', 'createdBy'],
+      select: ['id', 'title', 'createdBy'],
     });
-    if (!job || job.isActive === false) {
-      return { status: 'skipped', note: 'job is missing or inactive' };
+    // Closing intake (or deleting the page) must not drop applications that
+    // were already received. The employer still needs to review them.
+    if (!job) {
+      return { status: 'skipped', note: 'job is missing' };
     }
 
     const employer = await this.userRepo.findOne({

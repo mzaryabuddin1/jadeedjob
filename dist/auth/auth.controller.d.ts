@@ -1,11 +1,13 @@
 import { AuthService } from './auth.service';
 import { OtpService } from 'src/otp/otp.service';
 import { UsersService } from 'src/users/users.service';
+import { SessionService } from './session.service';
 export declare class AuthController {
     private readonly authService;
     private readonly otpService;
     private readonly usersService;
-    constructor(authService: AuthService, otpService: OtpService, usersService: UsersService);
+    private readonly sessions;
+    constructor(authService: AuthService, otpService: OtpService, usersService: UsersService, sessions: SessionService);
     private assertValidOtp;
     sendOtp(body: any): Promise<{
         otp_channels: string[];
@@ -397,6 +399,99 @@ export declare class AuthController {
         kyc_complete: boolean;
         isNewUser: boolean;
         email_already_registered: boolean;
+    }>;
+    logout(req: any): Promise<{
+        message: string;
+    }>;
+    sendUpdatePhoneOtp(req: any, body: {
+        phone: string;
+    }): Promise<{
+        message: string;
+        otp: string;
+    }>;
+    verifyUpdatePhoneOtp(req: any, body: {
+        phone: string;
+        code: string;
+    }): Promise<{
+        message: string;
+        user: {
+            kyc_complete: boolean;
+            id: number;
+            email: string;
+            firstName: string;
+            lastName: string;
+            phone: string;
+            username: string | null;
+            usernameChangedAt: Date | null;
+            googleId: string;
+            facebookId: string;
+            authIdentities: import("../users/entities/user-auth-identity.entity").UserAuthIdentity[];
+            authProvider: "phone" | "google" | "facebook";
+            isVerified: boolean;
+            isBanned: boolean;
+            terms_and_condition: boolean;
+            full_name: string;
+            father_name: string;
+            gender: string;
+            date_of_birth: Date;
+            nationality: string;
+            marital_status: string;
+            profile_photo: string;
+            cover_photo: string | null;
+            headline: string | null;
+            open_to_work: boolean;
+            alternate_phone: string;
+            address_line1: string;
+            address_line2: string;
+            city: string;
+            state: string;
+            postal_code: string;
+            contact_country: string;
+            professional_summary: string;
+            linkedin_url: string;
+            github_url: string;
+            portfolio_url: string;
+            behance_url: string;
+            facebook_url: string;
+            instagram_url: string;
+            twitter_url: string;
+            youtube_url: string;
+            skills: string[];
+            technical_skills: string[];
+            soft_skills: string[];
+            bank_name: string;
+            account_number: string;
+            iban: string;
+            branch_name: string;
+            swift_code: string;
+            kyc_status: string;
+            verified_by_admin_id: number;
+            verification_date: Date;
+            rejection_reason: string;
+            notes: string;
+            fcmTokens: string[];
+            ratingsReceived: import("../rating/entities/rating.entity").Rating[];
+            ratingsGiven: import("../rating/entities/rating.entity").Rating[];
+            ratingAverage: number;
+            ratingCount: number;
+            followersCount: number;
+            followingCount: number;
+            country: import("../country/entities/country.entity").Country | null;
+            cityEntity: import("../city/entities/city.entity").City | null;
+            language: import("../language/entities/language.entity").Language | null;
+            work_experience: import("../users/entities/work-experience.entity").WorkExperience[];
+            education: import("../users/entities/education.entity").Education[];
+            certifications: import("../users/entities/certification.entity").Certification[];
+            applications: import("../job-application/entities/job-application.entity").JobApplication[];
+            createdFilters: import("../filter/entities/filter.entity").Filter[];
+            messagesSent: import("../chat/entities/chat-message.entity").ChatMessage[];
+            jobsCreated: import("../job/entities/job.entity").Job[];
+            filter_preferences: number[];
+            notification_settings: import("../notification/notification-settings").NotificationSettings | null;
+            deletionRequestedAt: Date | null;
+            createdAt: Date;
+            updatedAt: Date;
+        };
     }>;
     sendUpdateEmailOtp(req: any, body: {
         email: string;

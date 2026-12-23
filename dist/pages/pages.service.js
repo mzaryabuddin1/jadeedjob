@@ -27,6 +27,7 @@ const username_util_1 = require("../users/username.util");
 const page_verification_service_1 = require("./page-verification.service");
 const follow_service_1 = require("../follow/follow.service");
 const post_entity_1 = require("../posts/entities/post.entity");
+const city_entity_1 = require("../city/entities/city.entity");
 const USERNAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const USERNAME_MAX = 40;
 const USERNAME_FORMAT_MESSAGE = 'Username must be letters and numbers, optionally separated by single hyphens.';
@@ -47,7 +48,7 @@ function blankToNull(value) {
     return value;
 }
 let PagesService = class PagesService {
-    constructor(pageRepo, memberRepo, inviteRepo, userRepo, verificationService, followService, postRepo) {
+    constructor(pageRepo, memberRepo, inviteRepo, userRepo, verificationService, followService, postRepo, cityRepo) {
         this.pageRepo = pageRepo;
         this.memberRepo = memberRepo;
         this.inviteRepo = inviteRepo;
@@ -55,6 +56,7 @@ let PagesService = class PagesService {
         this.verificationService = verificationService;
         this.followService = followService;
         this.postRepo = postRepo;
+        this.cityRepo = cityRepo;
     }
     roleOf(page, userId) {
         if (page.ownerId === userId)
@@ -189,6 +191,28 @@ let PagesService = class PagesService {
             available: !(await this.usernameIsTaken(username)),
         };
     }
+    async applyCity(target, data, existing) {
+        if (data.cityId !== undefined) {
+            if (data.cityId === null || data.cityId === '') {
+                target.cityId = null;
+                if (data.city === undefined)
+                    target.city = existing?.city ?? null;
+                return;
+            }
+            const city = await this.cityRepo.findOne({
+                where: { id: Number(data.cityId) },
+            });
+            if (!city)
+                throw new common_1.BadRequestException('City not found');
+            target.cityId = city.id;
+            target.city = city.name;
+            return;
+        }
+        if (data.city !== undefined) {
+            target.city = blankToNull(data.city);
+            target.cityId = null;
+        }
+    }
     async createPage(data, userId) {
         const username = String(data.username ?? '').trim().toLowerCase();
         if (!username) {
@@ -210,6 +234,7 @@ let PagesService = class PagesService {
                 continue;
             payload[field] = blankToNull(data[field]);
         }
+        await this.applyCity(payload, data);
         let saved;
         try {
             saved = (await this.pageRepo.save(this.pageRepo.create(payload)));
@@ -314,6 +339,8 @@ let PagesService = class PagesService {
                 patch[field] = data[field];
             }
         }
+        if (fullEdit)
+            await this.applyCity(patch, data, page);
         if (fullEdit && data.username !== undefined) {
             const username = String(data.username).trim().toLowerCase();
             if (!username) {
@@ -349,6 +376,7 @@ let PagesService = class PagesService {
         await this.pageRepo.manager.transaction(async (manager) => {
             await manager.update(job_entity_1.Job, { pageId: id }, {
                 isActive: false,
+                status: 'closed',
                 pageId: null,
             });
             await manager.delete(page_entity_1.Page, id);
@@ -548,12 +576,14 @@ exports.PagesService = PagesService = __decorate([
     __param(2, (0, typeorm_1.InjectRepository)(page_invitation_entity_1.PageInvitation)),
     __param(3, (0, typeorm_1.InjectRepository)(user_entity_1.User)),
     __param(6, (0, typeorm_1.InjectRepository)(post_entity_1.Post)),
+    __param(7, (0, typeorm_1.InjectRepository)(city_entity_1.City)),
     __metadata("design:paramtypes", [typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,
         page_verification_service_1.PageVerificationService,
         follow_service_1.FollowService,
+        typeorm_2.Repository,
         typeorm_2.Repository])
 ], PagesService);
 //# sourceMappingURL=pages.service.js.map

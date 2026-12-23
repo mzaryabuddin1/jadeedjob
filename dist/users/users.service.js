@@ -58,8 +58,14 @@ let UsersService = class UsersService {
     async getUserPreference(userId) {
         const user = await this.userRepo.findOne({
             where: { id: userId },
+            select: ['id', 'filter_preferences'],
         });
-        return { data: user.filter_preferences ?? [] };
+        if (!user)
+            throw new common_1.NotFoundException('User not found');
+        const data = (user.filter_preferences ?? [])
+            .map((id) => Number(id))
+            .filter((id) => Number.isInteger(id) && id > 0);
+        return { data };
     }
     async getNotificationSettings(userId) {
         const user = await this.userRepo.findOne({

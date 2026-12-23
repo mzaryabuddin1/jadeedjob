@@ -43,6 +43,7 @@ import {
 import { PageVerificationService } from './page-verification.service';
 import { FollowService } from 'src/follow/follow.service';
 import { Post, countContent } from 'src/posts/entities/post.entity';
+import { City } from 'src/city/entities/city.entity';
 
 /** Letters and numbers, optionally separated by single hyphens. */
 const USERNAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -89,6 +90,9 @@ export class PagesService {
 
     @InjectRepository(Post)
     private readonly postRepo: Repository<Post>,
+
+    @InjectRepository(City)
+    private readonly cityRepo: Repository<City>,
   ) {}
 
   // ────────────────────────────────────────────────
@@ -274,6 +278,36 @@ export class PagesService {
     };
   }
 
+  /**
+   * `cityId` wins when both are sent: the stored `city` becomes that city's name.
+   * A city-name string still works on its own. Sending only the name clears
+   * `cityId`, so the stored name and id cannot disagree.
+   */
+  private async applyCity(
+    target: Record<string, any>,
+    data: any,
+    existing?: Page,
+  ) {
+    if (data.cityId !== undefined) {
+      if (data.cityId === null || data.cityId === '') {
+        target.cityId = null;
+        if (data.city === undefined) target.city = existing?.city ?? null;
+        return;
+      }
+      const city = await this.cityRepo.findOne({
+        where: { id: Number(data.cityId) },
+      });
+      if (!city) throw new BadRequestException('City not found');
+      target.cityId = city.id;
+      target.city = city.name;
+      return;
+    }
+    if (data.city !== undefined) {
+      target.city = blankToNull(data.city);
+      target.cityId = null;
+    }
+  }
+
   async createPage(data: any, userId: number) {
     const username = String(data.username ?? '').trim().toLowerCase();
     if (!username) {
@@ -296,6 +330,7 @@ export class PagesService {
       if (field === 'page_name' || data[field] === undefined) continue;
       payload[field] = blankToNull(data[field]);
     }
+    await this.applyCity(payload, data);
 
     let saved: Page;
     try {
@@ -430,6 +465,7 @@ export class PagesService {
         patch[field] = data[field];
       }
     }
+    if (fullEdit) await this.applyCity(patch, data, page);
 
     if (fullEdit && data.username !== undefined) {
       const username = String(data.username).trim().toLowerCase();
@@ -475,6 +511,7 @@ export class PagesService {
     await this.pageRepo.manager.transaction(async (manager) => {
       await manager.update(Job, { pageId: id }, {
         isActive: false,
+        status: 'closed',
         pageId: null,
       } as any);
       await manager.delete(Page, id);

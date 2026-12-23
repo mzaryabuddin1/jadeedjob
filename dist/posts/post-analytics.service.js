@@ -18,6 +18,7 @@ const typeorm_1 = require("@nestjs/typeorm");
 const typeorm_2 = require("typeorm");
 const post_entity_1 = require("./entities/post.entity");
 const post_engagement_entities_1 = require("./entities/post-engagement.entities");
+const post_analytics_event_entity_1 = require("./entities/post-analytics-event.entity");
 const posts_service_1 = require("./posts.service");
 const post_stats_service_1 = require("./post-stats.service");
 const follow_entity_1 = require("../follow/follow.entity");
@@ -28,9 +29,10 @@ const page_permissions_1 = require("../pages/page-permissions");
 const MAX_WATCH_MS = 10 * 60 * 1000;
 const dayString = (d) => d.toISOString().slice(0, 10);
 let PostAnalyticsService = class PostAnalyticsService {
-    constructor(postRepo, statsRepo, followRepo, userRepo, pageRepo, posts, stats, pagesService) {
+    constructor(postRepo, statsRepo, eventRepo, followRepo, userRepo, pageRepo, posts, stats, pagesService) {
         this.postRepo = postRepo;
         this.statsRepo = statsRepo;
+        this.eventRepo = eventRepo;
         this.followRepo = followRepo;
         this.userRepo = userRepo;
         this.pageRepo = pageRepo;
@@ -49,11 +51,38 @@ let PostAnalyticsService = class PostAnalyticsService {
         const byId = new Map(found.map((p) => [p.id, p]));
         const acc = new Map();
         let ignored = 0;
+        let duplicates = 0;
+        const seenInBatch = new Set();
         for (const e of events) {
             const post = byId.get(e.postId);
             if (!post || post.authorId === viewerId) {
                 ignored++;
                 continue;
+            }
+            const eventId = e.eventId?.trim();
+            if (eventId) {
+                if (seenInBatch.has(eventId)) {
+                    duplicates++;
+                    continue;
+                }
+                seenInBatch.add(eventId);
+                const inserted = await this.eventRepo
+                    .createQueryBuilder()
+                    .insert()
+                    .into(post_analytics_event_entity_1.PostAnalyticsEvent)
+                    .values({
+                    userId: viewerId,
+                    eventId,
+                    postId: post.id,
+                    type: e.type,
+                })
+                    .orIgnore()
+                    .updateEntity(false)
+                    .execute();
+                if (!((inserted.raw?.affectedRows ?? 0) > 0)) {
+                    duplicates++;
+                    continue;
+                }
             }
             const a = acc.get(post.id) ?? {
                 impressions: 0,
@@ -106,7 +135,11 @@ let PostAnalyticsService = class PostAnalyticsService {
                 completions: a.completions,
             });
         }
-        return { accepted: events.length - ignored, ignored };
+        return {
+            accepted: events.length - ignored - duplicates,
+            ignored,
+            duplicates,
+        };
     }
     async assertCanSee(post, userId) {
         if (post.pageId) {
@@ -361,10 +394,12 @@ exports.PostAnalyticsService = PostAnalyticsService = __decorate([
     (0, common_1.Injectable)(),
     __param(0, (0, typeorm_1.InjectRepository)(post_entity_1.Post)),
     __param(1, (0, typeorm_1.InjectRepository)(post_engagement_entities_1.PostStatsDaily)),
-    __param(2, (0, typeorm_1.InjectRepository)(follow_entity_1.Follow)),
-    __param(3, (0, typeorm_1.InjectRepository)(user_entity_1.User)),
-    __param(4, (0, typeorm_1.InjectRepository)(page_entity_1.Page)),
+    __param(2, (0, typeorm_1.InjectRepository)(post_analytics_event_entity_1.PostAnalyticsEvent)),
+    __param(3, (0, typeorm_1.InjectRepository)(follow_entity_1.Follow)),
+    __param(4, (0, typeorm_1.InjectRepository)(user_entity_1.User)),
+    __param(5, (0, typeorm_1.InjectRepository)(page_entity_1.Page)),
     __metadata("design:paramtypes", [typeorm_2.Repository,
+        typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,

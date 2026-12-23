@@ -139,7 +139,7 @@ export class NotificationInbox implements OnModuleInit, OnModuleDestroy {
     const page = rows.slice(0, limit);
     return {
       data: page.map((r) => this.view(r)),
-      nextCursor: hasMore ? page[page.length - 1].id : null,
+      nextCursor: hasMore ? Number(page[page.length - 1].id) : null,
       hasMore,
       unreadCount: await this.unreadCount(userId),
     };
@@ -193,7 +193,7 @@ export class NotificationInbox implements OnModuleInit, OnModuleDestroy {
 
   view(n: Notification) {
     return {
-      id: n.id,
+      id: Number(n.id),
       type: n.type,
       title: n.title,
       body: n.body,

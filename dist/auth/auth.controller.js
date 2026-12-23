@@ -24,11 +24,13 @@ const joi_validation_pipe_1 = require("../common/pipes/joi-validation.pipe");
 const joi_1 = __importDefault(require("joi"));
 const users_service_1 = require("../users/users.service");
 const jwt_auth_guard_1 = require("./jwt-auth.guard");
+const session_service_1 = require("./session.service");
 let AuthController = class AuthController {
-    constructor(authService, otpService, usersService) {
+    constructor(authService, otpService, usersService, sessions) {
         this.authService = authService;
         this.otpService = otpService;
         this.usersService = usersService;
+        this.sessions = sessions;
     }
     assertValidOtp(key, code, purpose) {
         const entry = this.otpService.getOtpEntry(key);
@@ -136,6 +138,34 @@ let AuthController = class AuthController {
             language: body.language,
             terms_and_condition: body.terms_and_condition,
         });
+    }
+    async logout(req) {
+        await this.sessions.revoke(req.user.id, req.accessToken);
+        return { message: 'Logged out' };
+    }
+    async sendUpdatePhoneOtp(req, body) {
+        const phone = String(body?.phone ?? '').trim();
+        if (!phone)
+            throw new common_1.BadRequestException('phone is required');
+        await this.authService.assertPhoneAvailable(phone, req.user.id);
+        const otp = this.otpService.generateOTP(`update-phone:${req.user.id}`, { purpose: 'update-phone', phone, userId: req.user.id }, 'phone');
+        return { message: `OTP sent to ${phone}`, otp };
+    }
+    async verifyUpdatePhoneOtp(req, body) {
+        const phone = String(body?.phone ?? '').trim();
+        const entry = this.assertValidOtp(`update-phone:${req.user.id}`, String(body?.code ?? ''), 'update-phone');
+        if (entry.registrationData?.userId !== req.user.id) {
+            throw new common_1.UnauthorizedException('OTP does not belong to this user');
+        }
+        if (entry.registrationData?.phone !== phone) {
+            throw new common_1.BadRequestException('phone does not match the OTP request');
+        }
+        const user = await this.authService.updateUserPhone(req.user.id, phone);
+        this.otpService.deleteOtp(`update-phone:${req.user.id}`);
+        return {
+            message: 'Phone updated successfully',
+            user: this.authService.toPublicUser(user),
+        };
     }
     async sendUpdateEmailOtp(req, body) {
         const userId = req.user.id;
@@ -518,6 +548,64 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AuthController.prototype, "facebookAuth", null);
 __decorate([
+    (0, common_1.Post)('logout'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, swagger_1.ApiBearerAuth)('JWT'),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Log out this session',
+        description: 'Invalidates the access token that was sent with this request. Other devices stay signed in. The same token is rejected afterwards, including on the chat socket.',
+    }),
+    __param(0, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "logout", null);
+__decorate([
+    (0, common_1.Post)('update-phone/send-otp'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, swagger_1.ApiBearerAuth)('JWT'),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Change phone — send OTP',
+        description: 'JWT required. Independent of KYC. The new phone must not belong to another account. Dev OTP = 123456.',
+    }),
+    (0, swagger_1.ApiBody)({
+        schema: {
+            type: 'object',
+            required: ['phone'],
+            properties: { phone: { type: 'string', example: '+923009998887' } },
+        },
+    }),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "sendUpdatePhoneOtp", null);
+__decorate([
+    (0, common_1.Post)('update-phone/verify-otp'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, swagger_1.ApiBearerAuth)('JWT'),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Change phone — verify OTP',
+        description: 'Updates the signed-in account phone. Does not run KYC and does not change email.',
+    }),
+    (0, swagger_1.ApiBody)({
+        schema: {
+            type: 'object',
+            required: ['phone', 'code'],
+            properties: {
+                phone: { type: 'string', example: '+923009998887' },
+                code: { type: 'string', example: '123456' },
+            },
+        },
+    }),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "verifyUpdatePhoneOtp", null);
+__decorate([
     (0, common_1.Post)('update-email/send-otp'),
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)('JWT'),
@@ -718,6 +806,7 @@ exports.AuthController = AuthController = __decorate([
     (0, common_1.Controller)('auth'),
     __metadata("design:paramtypes", [auth_service_1.AuthService,
         otp_service_1.OtpService,
-        users_service_1.UsersService])
+        users_service_1.UsersService,
+        session_service_1.SessionService])
 ], AuthController);
 //# sourceMappingURL=auth.controller.js.map

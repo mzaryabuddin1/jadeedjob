@@ -29,6 +29,9 @@ const conversation_entity_1 = require("./entities/conversation.entity");
 const conversation_member_entity_1 = require("./entities/conversation-member.entity");
 const conversation_message_entity_1 = require("./entities/conversation-message.entity");
 const user_block_entity_1 = require("./entities/user-block.entity");
+const chat_attachment_entity_1 = require("./entities/chat-attachment.entity");
+const chat_attachments_service_1 = require("./chat-attachments.service");
+const safety_module_1 = require("../safety/safety.module");
 let ChatModule = class ChatModule {
 };
 exports.ChatModule = ChatModule;
@@ -41,6 +44,7 @@ exports.ChatModule = ChatModule = __decorate([
                 conversation_member_entity_1.ConversationMember,
                 conversation_message_entity_1.ConversationMessage,
                 user_block_entity_1.UserBlock,
+                chat_attachment_entity_1.ChatAttachment,
                 job_application_entity_1.JobApplication,
                 job_entity_1.Job,
                 page_entity_1.Page,
@@ -51,12 +55,14 @@ exports.ChatModule = ChatModule = __decorate([
             }),
             notification_module_1.NotificationModule,
             realtime_module_1.RealtimeModule,
+            safety_module_1.SafetyModule,
         ],
         providers: [
             chat_service_1.ChatService,
             chat_gateway_1.ChatGateway,
             conversations_service_1.ConversationsService,
             messages_service_1.MessagesService,
+            chat_attachments_service_1.ChatAttachmentsService,
             chat_notifier_1.ChatNotifier,
             chat_migration_service_1.ChatMigration,
         ],

@@ -13,6 +13,7 @@ import { PageVerificationRequest } from './entities/page-verification.entity';
 import { User } from 'src/users/entities/user.entity';
 import { Job } from 'src/job/entities/job.entity';
 import { Post } from 'src/posts/entities/post.entity';
+import { City } from 'src/city/entities/city.entity';
 import { NotificationModule } from 'src/notification/notification.module';
 import { FollowModule } from 'src/follow/follow.module';
 
@@ -26,6 +27,7 @@ import { FollowModule } from 'src/follow/follow.module';
       User,
       Job,
       Post,
+      City,
     ]),
     NotificationModule,
     FollowModule,

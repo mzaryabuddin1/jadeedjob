@@ -47,7 +47,8 @@ export class MediaController {
     description: [
       'Multipart field `file`. Images: JPG, PNG, WEBP, GIF (max 10 MB). Videos: MP4, MOV, WEBM (max 100 MB). The real file content is checked, not only its name.',
       'Returns `{ id, kind, url, mimeType, size }`. `url` is `https://api.jobsloot.com/uploads/media/<file>`. Send the `id` in `mediaIds` of `POST /posts` (a reel needs exactly one video; send an image id as `thumbnailMediaId` for the cover).',
-      'Files that no post uses within 24 hours are deleted automatically. Videos support seeking (HTTP range requests).',
+      'Retry: a retry uploads the file again and returns a new `id`. Keep the last successful id. A failed attempt does not change a file already attached to a post.',
+      'Orphan cleanup: files that no post uses within 24 hours are deleted automatically. Videos support seeking (HTTP range requests).',
     ].join('\n'),
   })
   @ApiConsumes('multipart/form-data')
@@ -89,7 +90,7 @@ export class MediaController {
 
   @Delete(':id')
   @ApiOperation({
-    summary: 'Delete an uploaded file that no post uses yet',
+    summary: 'Delete an uploaded file that no live post uses',
   })
   remove(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.media.deleteUnused(req.user.id, id);

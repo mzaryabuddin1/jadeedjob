@@ -15,6 +15,7 @@ export declare class Page {
     country: string;
     state: string;
     city: string;
+    cityId: number | null;
     postal_code: string;
     address_line1: string;
     address_line2: string;

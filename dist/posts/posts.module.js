@@ -11,6 +11,7 @@ const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const post_entity_1 = require("./entities/post.entity");
 const post_engagement_entities_1 = require("./entities/post-engagement.entities");
+const post_analytics_event_entity_1 = require("./entities/post-analytics-event.entity");
 const posts_service_1 = require("./posts.service");
 const post_engagement_service_1 = require("./post-engagement.service");
 const post_engagement_notifier_1 = require("./post-engagement-notifier");
@@ -40,6 +41,7 @@ exports.PostsModule = PostsModule = __decorate([
                 post_engagement_entities_1.PostComment,
                 post_engagement_entities_1.PostShare,
                 post_engagement_entities_1.PostViewer,
+                post_analytics_event_entity_1.PostAnalyticsEvent,
                 post_engagement_entities_1.PostStatsDaily,
                 post_engagement_entities_1.PostHashtag,
                 user_entity_1.User,

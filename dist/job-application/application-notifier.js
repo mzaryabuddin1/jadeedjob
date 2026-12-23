@@ -154,10 +154,10 @@ let ApplicationNotifier = ApplicationNotifier_1 = class ApplicationNotifier {
         const employerId = items[0].recipientId;
         const job = await this.jobRepo.findOne({
             where: { id: jobId },
-            select: ['id', 'title', 'isActive', 'createdBy'],
+            select: ['id', 'title', 'createdBy'],
         });
-        if (!job || job.isActive === false) {
-            return { status: 'skipped', note: 'job is missing or inactive' };
+        if (!job) {
+            return { status: 'skipped', note: 'job is missing' };
         }
         const employer = await this.userRepo.findOne({
             where: { id: employerId },

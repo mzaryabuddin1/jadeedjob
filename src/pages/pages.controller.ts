@@ -63,6 +63,7 @@ const createFields = {
   page_logo: str(500),
   industry_type: str(100),
   city: str(100),
+  cityId: Joi.number().integer().positive().allow(null),
   page_description: Joi.string().max(5000).allow(''),
   official_phone: str(40),
   official_email: Joi.string().trim().email().allow(''),
@@ -210,7 +211,15 @@ const createProperties = {
   city: {
     type: 'string',
     example: createExample.city,
-    description: 'Optional. First screen.',
+    description:
+      'Optional. City name. Still accepted on its own. If `cityId` is also sent, the stored name comes from that city.',
+  },
+  cityId: {
+    type: 'number',
+    nullable: true,
+    example: 12,
+    description:
+      'Optional. Id from `GET /cities`. Sets `city` to that city name. Send `null` on PATCH to clear the id.',
   },
   page_description: {
     type: 'string',
@@ -357,6 +366,7 @@ const pageViewProperties = {
     example: createExample.industry_type,
   },
   city: { type: 'string', nullable: true, example: createExample.city },
+  cityId: { type: 'number', nullable: true, example: 12 },
   page_description: {
     type: 'string',
     nullable: true,
@@ -592,7 +602,7 @@ export class PagesController {
       '**Required (only these two):** `page_name`, `username`.',
       'A red * in Schema means required. Every other field in the body is optional and can be left out.',
       '',
-      '**Optional, first screen:** `page_logo`, `industry_type`, `city`.',
+      '**Optional, first screen:** `page_logo`, `industry_type`, `city`, `cityId`.',
       '**Optional, expanded:** `page_description`, `official_phone`, `official_email`, `website_url`, `address_line1`, `state`, `country`, `google_maps_link`.',
       '',
       'Logo: `POST /files/upload` first, then send `fileUrl` as `page_logo`.',
@@ -692,7 +702,8 @@ export class PagesController {
       'Owner and Page admin can change every field. A `profile` grant can change `page_description` and `page_logo` only.',
       'Nothing in this body is required. Send only the fields that changed. Omitted fields stay as they are.',
       '',
-      '**Same fields as create:** `page_name`, `username`, `page_logo`, `industry_type`, `city`, `page_description`, `official_phone`, `official_email`, `website_url`, `address_line1`, `state`, `country`, `google_maps_link`.',
+      '**Same fields as create:** `page_name`, `username`, `page_logo`, `industry_type`, `city`, `cityId`, `page_description`, `official_phone`, `official_email`, `website_url`, `address_line1`, `state`, `country`, `google_maps_link`.',
+      '`cityId` is an id from `GET /cities`. Sending it also stores that city name in `city`. A city-name string still works without `cityId`; sending only the name clears `cityId`. Clear `cityId` with `null`. Clear `city` with `""`, which also clears `cityId`.',
       '`page_name` and `username` cannot be cleared.',
       '',
       '**Optional, edit only:** `founded_year`, `number_of_employees`, `certifications`, `address_line2`, `postal_code`, `linkedin_page_url`, `facebook_page_url`, `instagram_page_url`, `twitter_page_url`, `youtube_channel_url`.',
@@ -725,7 +736,7 @@ export class PagesController {
   @ApiOperation({
     summary: 'Delete a page (owner only)',
     description:
-      "The page's jobs are kept but deactivated and become personal jobs of their poster; members, invitations, verification documents and page ratings are removed.",
+      "The page's jobs are kept, closed (`status: closed`, `isActive: false`), and become personal jobs of their poster. Members, invitations, verification documents and page ratings are removed.",
   })
   deletePage(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.pagesService.deletePage(id, req.user.id);

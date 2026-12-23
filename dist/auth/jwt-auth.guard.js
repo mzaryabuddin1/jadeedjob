@@ -38,12 +38,19 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.JwtAuthGuard = void 0;
 const common_1 = require("@nestjs/common");
 const jwt = __importStar(require("jsonwebtoken"));
+const session_service_1 = require("./session.service");
 let JwtAuthGuard = class JwtAuthGuard {
-    canActivate(context) {
+    constructor(sessions) {
+        this.sessions = sessions;
+    }
+    async canActivate(context) {
         const request = context.switchToHttp().getRequest();
         const authHeader = request.headers['authorization'];
         if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -52,16 +59,23 @@ let JwtAuthGuard = class JwtAuthGuard {
         const token = authHeader.split(' ')[1];
         try {
             const decoded = jwt.verify(token, process.env.JWT_SECRET);
+            if (await this.sessions.isRevoked(token)) {
+                throw new common_1.UnauthorizedException('This session has been logged out');
+            }
             request.user = decoded;
+            request.accessToken = token;
             return true;
         }
         catch (err) {
+            if (err instanceof common_1.UnauthorizedException)
+                throw err;
             throw new common_1.UnauthorizedException('Invalid or expired token');
         }
     }
 };
 exports.JwtAuthGuard = JwtAuthGuard;
 exports.JwtAuthGuard = JwtAuthGuard = __decorate([
-    (0, common_1.Injectable)()
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [session_service_1.SessionService])
 ], JwtAuthGuard);
 //# sourceMappingURL=jwt-auth.guard.js.map

@@ -9,6 +9,7 @@ import {
   PostStatsDaily,
   PostViewer,
 } from './entities/post-engagement.entities';
+import { PostAnalyticsEvent } from './entities/post-analytics-event.entity';
 import { PostsService } from './posts.service';
 import { PostEngagementService } from './post-engagement.service';
 import { PostEngagementNotifier } from './post-engagement-notifier';
@@ -35,6 +36,7 @@ import { Follow } from 'src/follow/follow.entity';
       PostComment,
       PostShare,
       PostViewer,
+      PostAnalyticsEvent,
       PostStatsDaily,
       PostHashtag,
       User,

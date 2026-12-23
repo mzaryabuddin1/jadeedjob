@@ -30,6 +30,7 @@ const eventsSchema = joi_1.default.object({
         type: joi_1.default.string().valid('impression', 'view').required(),
         watchMs: joi_1.default.number().integer().min(0).max(36_000_000),
         completed: joi_1.default.boolean(),
+        eventId: joi_1.default.string().trim().max(64),
     }))
         .min(1)
         .max(50)
@@ -58,8 +59,19 @@ __decorate([
             'The app collects events and sends them every few seconds (1-50 per call) instead of one request per scroll.',
             '- `impression`: the post/reel appeared in a feed.',
             '- `view`: the person actually watched or opened it. For reels send `watchMs` (how long they watched) and `completed: true` when they reached the end.',
-            'Views of your own content, deleted posts and unknown ids are ignored. Returns `{ accepted, ignored }`.',
+            'Views of your own content, deleted posts and unknown ids are ignored.',
+            'Send a unique `eventId` on every event. A retry with the same `eventId` is counted once and returned in `duplicates`. Returns `{ accepted, ignored, duplicates }`.',
         ].join('\n'),
+    }),
+    (0, swagger_1.ApiOkResponse)({
+        schema: {
+            type: 'object',
+            properties: {
+                accepted: { type: 'number', example: 2 },
+                ignored: { type: 'number', example: 0 },
+                duplicates: { type: 'number', example: 1 },
+            },
+        },
     }),
     (0, swagger_1.ApiBody)({
         schema: {
@@ -76,6 +88,7 @@ __decorate([
                             type: { type: 'string', enum: ['impression', 'view'] },
                             watchMs: { type: 'number', example: 18000 },
                             completed: { type: 'boolean', example: false },
+                            eventId: { type: 'string', example: 'evt-12-view-1' },
                         },
                     },
                 },

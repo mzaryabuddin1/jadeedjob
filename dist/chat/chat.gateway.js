@@ -21,15 +21,17 @@ const websockets_2 = require("@nestjs/websockets");
 const chat_service_1 = require("./chat.service");
 const send_message_dto_1 = require("./dto/send-message.dto");
 const chat_events_service_1 = require("./chat-events.service");
+const session_service_1 = require("../auth/session.service");
 const conversations_service_1 = require("./conversations.service");
 const messages_service_1 = require("./messages.service");
 let ChatGateway = class ChatGateway {
-    constructor(chatService, jwtService, events, conversations, messages) {
+    constructor(chatService, jwtService, events, conversations, messages, sessions) {
         this.chatService = chatService;
         this.jwtService = jwtService;
         this.events = events;
         this.conversations = conversations;
         this.messages = messages;
+        this.sessions = sessions;
         this.typingAt = new Map();
     }
     afterInit(server) {
@@ -46,6 +48,8 @@ let ChatGateway = class ChatGateway {
             const payload = this.jwtService.verify(token, {
                 secret: process.env.JWT_SECRET,
             });
+            if (await this.sessions.isRevoked(token))
+                throw new Error('Logged out');
             client.userId = payload.id;
             await client.join(`user:${payload.id}`);
             this.events.connected(payload.id);
@@ -177,11 +181,14 @@ exports.ChatGateway = ChatGateway = __decorate([
     (0, websockets_1.WebSocketGateway)({
         namespace: 'chat',
         cors: { origin: '*' },
+        pingInterval: 10000,
+        pingTimeout: 20000,
     }),
     __metadata("design:paramtypes", [chat_service_1.ChatService,
         jwt_1.JwtService,
         chat_events_service_1.ChatEvents,
         conversations_service_1.ConversationsService,
-        messages_service_1.MessagesService])
+        messages_service_1.MessagesService,
+        session_service_1.SessionService])
 ], ChatGateway);
 //# sourceMappingURL=chat.gateway.js.map

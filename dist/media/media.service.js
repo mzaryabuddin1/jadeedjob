@@ -21,6 +21,7 @@ const path_1 = require("path");
 const typeorm_2 = require("typeorm");
 const media_file_entity_1 = require("./media-file.entity");
 const public_url_1 = require("../common/public-url");
+const post_entity_1 = require("../posts/entities/post.entity");
 exports.MEDIA_DIR = './uploads/media';
 const ALLOWED = {
     'image/jpeg': { kind: 'image', sniff: 'jpeg', ext: '.jpg' },
@@ -67,8 +68,9 @@ function sniffMatches(path, expected) {
     }
 }
 let MediaService = MediaService_1 = class MediaService {
-    constructor(repo) {
+    constructor(repo, postRepo) {
         this.repo = repo;
+        this.postRepo = postRepo;
         this.logger = new common_1.Logger(MediaService_1.name);
         this.timer = null;
     }
@@ -126,11 +128,46 @@ let MediaService = MediaService_1 = class MediaService {
         const byId = new Map(rows.map((r) => [r.id, r]));
         return ids.map((id) => byId.get(id));
     }
+    async release(ids, urls = []) {
+        const uniqueIds = [...new Set(ids.map(Number).filter((id) => id > 0))];
+        const uniqueUrls = [...new Set(urls.filter(Boolean))];
+        if (!uniqueIds.length && !uniqueUrls.length)
+            return;
+        const rows = await this.repo.find({
+            where: [
+                ...(uniqueIds.length ? [{ id: (0, typeorm_2.In)(uniqueIds) }] : []),
+                ...(uniqueUrls.length ? [{ url: (0, typeorm_2.In)(uniqueUrls) }] : []),
+            ],
+        });
+        for (const row of rows) {
+            if (await this.usedByLivePost(row))
+                continue;
+            await this.repo.update(row.id, { usedAt: null });
+        }
+    }
+    async usedByLivePost(row) {
+        const found = await this.postRepo
+            .createQueryBuilder('p')
+            .select('p.id')
+            .where('p.deletedAt IS NULL')
+            .andWhere(`EXISTS (
+          SELECT 1 FROM JSON_TABLE(
+            p.media,
+            '$[*]' COLUMNS (
+              mid INT PATH '$.id',
+              thumb VARCHAR(500) PATH '$.thumbnailUrl'
+            )
+          ) jt
+          WHERE jt.mid = :id OR jt.thumb = :url
+        )`, { id: row.id, url: row.url })
+            .getOne();
+        return !!found;
+    }
     async deleteUnused(userId, id) {
         const row = await this.repo.findOne({ where: { id, userId } });
         if (!row)
             throw new common_1.NotFoundException('File not found');
-        if (row.usedAt) {
+        if (row.usedAt && (await this.usedByLivePost(row))) {
             throw new common_1.BadRequestException('This file is used by a post');
         }
         await this.unlink(row.filename);
@@ -179,6 +216,8 @@ exports.MediaService = MediaService;
 exports.MediaService = MediaService = MediaService_1 = __decorate([
     (0, common_1.Injectable)(),
     __param(0, (0, typeorm_1.InjectRepository)(media_file_entity_1.MediaFile)),
-    __metadata("design:paramtypes", [typeorm_2.Repository])
+    __param(1, (0, typeorm_1.InjectRepository)(post_entity_1.Post)),
+    __metadata("design:paramtypes", [typeorm_2.Repository,
+        typeorm_2.Repository])
 ], MediaService);
 //# sourceMappingURL=media.service.js.map

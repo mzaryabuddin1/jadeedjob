@@ -1,9 +1,12 @@
+import { StreamableFile } from '@nestjs/common';
 import { ConversationsService, OpenDto } from './conversations.service';
 import { MessagesService } from './messages.service';
+import { ChatAttachmentsService } from './chat-attachments.service';
 export declare class ConversationsController {
     private readonly conversations;
     private readonly messages;
-    constructor(conversations: ConversationsService, messages: MessagesService);
+    private readonly attachments;
+    constructor(conversations: ConversationsService, messages: MessagesService, attachments: ChatAttachmentsService);
     open(body: OpenDto, req: any): Promise<{
         id: number;
         type: import("./entities/conversation.entity").ConversationType;
@@ -83,6 +86,15 @@ export declare class ConversationsController {
         unreadMessages: number;
         unreadConversations: number;
     }>;
+    uploadAttachment(file: Express.Multer.File, req: any): Promise<{
+        id: number;
+        originalName: string;
+        mimeType: string;
+        size: number;
+        filePath: string;
+        fileUrl: string;
+    }>;
+    attachmentFile(id: number, req: any): Promise<StreamableFile>;
     blocks(req: any): Promise<{
         id: number;
         blockedAt: Date;

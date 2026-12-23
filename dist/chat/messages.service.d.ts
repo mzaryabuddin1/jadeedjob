@@ -5,10 +5,12 @@ import { ConversationMessage, MessageType } from './entities/conversation-messag
 import { ConversationsService } from './conversations.service';
 import { ChatEvents } from './chat-events.service';
 import { ChatNotifier } from './chat-notifier';
+import { ChatAttachmentsService } from './chat-attachments.service';
 export declare const MESSAGE_TEXT_MAX = 1000;
 export type SendDto = {
     content?: string;
     mediaUrl?: string;
+    attachmentId?: number;
     messageType?: MessageType;
     clientMsgId?: string;
 };
@@ -19,8 +21,9 @@ export declare class MessagesService {
     private readonly conversations;
     private readonly events;
     private readonly notifier;
+    private readonly attachments;
     private readonly recent;
-    constructor(convRepo: Repository<Conversation>, memberRepo: Repository<ConversationMember>, msgRepo: Repository<ConversationMessage>, conversations: ConversationsService, events: ChatEvents, notifier: ChatNotifier);
+    constructor(convRepo: Repository<Conversation>, memberRepo: Repository<ConversationMember>, msgRepo: Repository<ConversationMessage>, conversations: ConversationsService, events: ChatEvents, notifier: ChatNotifier, attachments: ChatAttachmentsService);
     send(userId: number, conversationId: number, dto: SendDto): Promise<{
         id: number;
         conversationId: number;

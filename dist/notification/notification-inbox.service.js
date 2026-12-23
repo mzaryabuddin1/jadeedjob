@@ -108,7 +108,7 @@ let NotificationInbox = NotificationInbox_1 = class NotificationInbox {
         const page = rows.slice(0, limit);
         return {
             data: page.map((r) => this.view(r)),
-            nextCursor: hasMore ? page[page.length - 1].id : null,
+            nextCursor: hasMore ? Number(page[page.length - 1].id) : null,
             hasMore,
             unreadCount: await this.unreadCount(userId),
         };
@@ -154,7 +154,7 @@ let NotificationInbox = NotificationInbox_1 = class NotificationInbox {
     }
     view(n) {
         return {
-            id: n.id,
+            id: Number(n.id),
             type: n.type,
             title: n.title,
             body: n.body,

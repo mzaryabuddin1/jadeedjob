@@ -9,6 +9,7 @@ import { Follow, FollowTargetType } from './follow.entity';
 import { User } from 'src/users/entities/user.entity';
 import { Page } from 'src/pages/entities/page.entity';
 import { FollowNotifier } from './follow-notifier';
+import { ProfileBlock } from 'src/safety/entities/profile-block.entity';
 
 export type PersonCard = {
   id: number;
@@ -45,6 +46,8 @@ export class FollowService {
     @InjectRepository(Follow) private readonly followRepo: Repository<Follow>,
     @InjectRepository(User) private readonly userRepo: Repository<User>,
     @InjectRepository(Page) private readonly pageRepo: Repository<Page>,
+    @InjectRepository(ProfileBlock)
+    private readonly blockRepo: Repository<ProfileBlock>,
     private readonly notifier: FollowNotifier,
   ) {}
 
@@ -135,6 +138,13 @@ export class FollowService {
       if (!user || user.isBanned) throw new NotFoundException('User not found');
     } else if (!(await this.pageRepo.exist({ where: { id: targetId } }))) {
       throw new NotFoundException('Page not found');
+    }
+    if (
+      await this.blockRepo.exist({
+        where: { blockerId: followerId, targetType: type, targetId },
+      })
+    ) {
+      throw new BadRequestException('Unblock this profile before following it');
     }
   }
 

@@ -73,6 +73,10 @@ __decorate([
     __metadata("design:type", String)
 ], Page.prototype, "city", void 0);
 __decorate([
+    (0, typeorm_1.Column)({ type: 'int', nullable: true }),
+    __metadata("design:type", Number)
+], Page.prototype, "cityId", void 0);
+__decorate([
     (0, typeorm_1.Column)({ nullable: true }),
     __metadata("design:type", String)
 ], Page.prototype, "postal_code", void 0);

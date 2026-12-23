@@ -249,6 +249,8 @@ export declare class AuthService implements OnModuleInit {
     private maskPhone;
     private pendingSocialWithEmailHint;
     generateToken(user: any): string;
+    assertPhoneAvailable(phone: string, excludeUserId?: number): Promise<void>;
+    updateUserPhone(userId: number, phone: string): Promise<User>;
     listDebugAccounts(): Promise<{
         id: number;
         firstName: string;

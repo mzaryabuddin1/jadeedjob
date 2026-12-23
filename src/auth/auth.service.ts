@@ -8,7 +8,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Not, Repository } from 'typeorm';
-import { pbkdf2Sync, randomBytes } from 'crypto';
+import { pbkdf2Sync, randomBytes, randomUUID } from 'crypto';
 import { User } from 'src/users/entities/user.entity';
 import {
   AuthProviderType,
@@ -292,7 +292,29 @@ export class AuthService implements OnModuleInit {
   }
 
   generateToken(user: any) {
-    return this.jwtService.sign({ id: user.id });
+    return this.jwtService.sign({ id: user.id, jti: randomUUID() });
+  }
+
+  async assertPhoneAvailable(phone: string, excludeUserId?: number) {
+    const normalized = String(phone).trim();
+    if (!normalized) {
+      throw new BadRequestException('phone is required');
+    }
+    const existing = await this.userRepo.findOne({
+      where: { phone: normalized },
+      select: ['id'],
+    });
+    if (existing && existing.id !== excludeUserId) {
+      throw new BadRequestException('Phone already registered');
+    }
+  }
+
+  async updateUserPhone(userId: number, phone: string) {
+    await this.assertPhoneAvailable(phone, userId);
+    const user = await this.findUserById(userId);
+    if (!user) throw new UnauthorizedException('User not found');
+    user.phone = String(phone).trim();
+    return this.userRepo.save(user);
   }
 
   /** Dev-only snapshot: users + linked social identities for the auth test page */

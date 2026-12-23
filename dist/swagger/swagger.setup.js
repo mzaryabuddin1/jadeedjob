@@ -46,7 +46,7 @@ function setupSwagger(app) {
         '',
         '### Job applications',
         '`POST /job-application` - once per job per user (not your own job). A closed job returns 400 and no application is created. The job owner is notified **in a batch, not instantly**:',
-        'applications are queued, ~30s later ONE push/email is sent (`3 people applied to your job "X" (12 total)`), busy jobs get at most one every ~2 min.',
+        'applications are queued, ~30s later ONE push/email is sent (`3 people applied to your job "X" (12 total)`), busy jobs get at most one every ~2 min. Closing the job before that batch is sent does not drop the notification.',
         '',
         '### Social: profile, follow, posts & reels, discover',
         '**Profile** (LinkedIn style): `GET /users/me`, `GET /users/me/profile`, and `GET /users/:id/profile` return one document. Ratings and counts are numbers, lists are arrays, dates are `YYYY-MM-DD`. Public profiles omit contact details, bank details, grades, and documents. PATCH sends only changed fields; `null` clears an optional field. Validation errors are `errors: [{ field, message }]`.',
@@ -74,6 +74,19 @@ function setupSwagger(app) {
         '### Username',
         'Auto-generated at registration (first + last name + random string, e.g. `alikhan_k3f9a`), unique per user (also for Google/Facebook signups).',
         '`GET /users/me/username` — current name + `canChangeNow` / `nextChangeAt`. `PATCH /users/me/username` — **first change is instant, then once every 7 days**. Availability and the save are both case-insensitive. A taken name is 409 `USERNAME_TAKEN`. A cooldown is 400 and includes `nextChangeAt`.',
+        '`POST /auth/update-phone/send-otp` and `POST /auth/update-phone/verify-otp` change the signed-in phone. This is separate from KYC. `POST /auth/logout` invalidates only the token used for that call.',
+        '`POST /users/me/documents` stores a private personal file. `POST /users/me/credential-documents` attaches a private file to an education, experience, or certification row; GET lists them, PATCH replaces the file, DELETE removes it.',
+        '`GET|POST /support/tickets`, `GET /support/tickets/{id}`, `GET|POST /support/tickets/{id}/messages`, and `POST /support/tickets/{id}/attachments` are the support inbox. `GET /support/contact-info` and `POST /support/contact-messages` are the Contact Us contract.',
+        '`GET /users/me/legal-acceptances` returns current policy versions and `needsReacceptance`. `POST` records acceptance of those versions. `GET|POST /users/me/push-devices` registers an installation; `PATCH|DELETE /users/me/push-devices/{installationId}` refreshes or removes it.',
+        '**Blocking**: `POST|DELETE /users/{id}/block` and `POST|DELETE /pages/{id}/block`. `GET /users/me/blocks` lists blocked people and pages. `/chat/blocks` stays chat-only.',
+        '**Reporting**: `GET /reports/reasons` lists the predefined reasons. `POST /reports` sends `targetType` (`job`, `profile`, `page`, `post`, `reel`, `comment`, `chat_message`), `targetId`, `reason`, and optional `details`.',
+        '**Pages**: `POST /pages` and `PATCH /pages/{id}` accept `cityId` from `GET /cities` as well as a `city` name string.',
+        '**Uploads**: `POST /files/upload` is a public JPG/PNG/WEBP/GIF/PDF up to 10 MB. `POST /media/upload` is post/reel media. Chat files use `POST /chat/attachments` and are downloaded with a JWT. Unused uploads are deleted after 24 hours. Retrying an upload creates a new file; keep the last successful result.',
+        '**Analytics retries**: send `eventId` on each `POST /posts/events` item. The same `eventId` is counted once.',
+        '',
+        '### Responses and errors',
+        'Successful JSON responses use the shape documented on each endpoint. Page lists return `data`, `total`, `totalPages`, and `currentPage`. Cursor lists return `data` and `nextCursor` (`null` on the last page).',
+        'Errors are always JSON: `{ statusCode, error, message, path, timestamp }`. Validation failures are 400 with `errors: [{ field, message }]`. Missing or logged-out tokens are 401. A signed-in caller without permission is 403. Unknown paths are 404 `Not found`. HTTP 429 includes `Retry-After` in seconds and `retryAfter` in the body.',
         '`GET /users/username-available?username=` — original availability response when `purpose` is omitted (no `match`, so it cannot enable Send).',
         '`purpose=claim_username` returns availability only, never account details. `purpose=invite_member` requires `pageId` and returns `{ match: { name, username, avatar } }` or `{ match: null }`.',
         '',
@@ -93,7 +106,10 @@ function setupSwagger(app) {
         description: 'Paste JWT from login / register / google / facebook',
     }, 'JWT')
         .addTag('Health', 'App health check')
-        .addTag('Auth', 'Register, login, social (kyc_token until phone OTP), KYC, email update')
+        .addTag('Auth', 'Register, login, social (kyc_token until phone OTP), KYC, email update, phone update, logout')
+        .addTag('Documents', 'Private personal documents and credential documents for education, experience, and certifications. No public URLs.')
+        .addTag('Support', 'Support tickets, private attachments, contact details, and Contact Us messages')
+        .addTag('Account', 'Legal policy versions and reacceptance, plus push device registration')
         .addTag('Users', 'Profile, filter_preferences (min 4, max 30) & notification settings')
         .addTag('Countries', 'Country list')
         .addTag('Languages', 'Language CRUD')
@@ -148,10 +164,12 @@ function setupSwagger(app) {
         '',
         '**Live (optional)**: on the socket namespace `/chat` (see the Chat section) the app also receives `notification:new` `{ notification }` (`notification` is `null` for bulk alerts such as a new job: just refresh the badge / list) and `notification:read` `{ ids }` or `{ all: true }` (another device read them).',
         '',
-        'Typical flow: `GET /notifications/unread-count` for the badge, `GET /notifications` for the screen (infinite scroll with `before=<nextCursor>`), `POST /notifications/:id/read` when one is opened, open `path` (deep link) from the item.',
+        'Typical flow: `GET /notifications/unread-count` for the badge, `GET /notifications` for the screen (infinite scroll with `before=<nextCursor>`), `POST /notifications/:id/read` when one is opened, open `path` (deep link) from the item. `nextCursor` and notification `id` are numbers; `nextCursor` is `null` on the last page.',
+        'HTTP 429 includes a `Retry-After` header in seconds and `retryAfter` in the JSON body. The API allows 300 requests per minute.',
     ].join('\n'))
         .addTag('Ratings', 'Rate after job application')
-        .addTag('Files', 'Public uploads. fileUrl uses https://api.jobsloot.com/uploads. Existing localhost logo and photo links are rewritten on read. Verification documents stay private.')
+        .addTag('Files', 'Public uploads. JWT required. JPG, PNG, WEBP, GIF, or PDF, max 10 MB. fileUrl uses https://api.jobsloot.com/uploads. Unused files are deleted after 24 hours. Chat attachments and personal documents stay private.')
+        .addTag('Safety', 'Account-level blocking of users and pages, blocked-profile lists, and reports with predefined reasons')
         .addTag('Firebase', 'Push notification helpers')
         .build();
     const fcmWebConfig = (0, fcm_token_button_1.readFcmWebConfig)();

@@ -20,6 +20,7 @@ const country_module_1 = require("./country/country.module");
 const language_module_1 = require("./language/language.module");
 const city_module_1 = require("./city/city.module");
 const throttler_1 = require("@nestjs/throttler");
+const app_throttler_guard_1 = require("./common/guards/app-throttler.guard");
 const core_1 = require("@nestjs/core");
 const filter_module_1 = require("./filter/filter.module");
 const job_module_1 = require("./job/job.module");
@@ -40,6 +41,11 @@ const discover_module_1 = require("./discover/discover.module");
 const media_module_1 = require("./media/media.module");
 const posts_module_1 = require("./posts/posts.module");
 const share_module_1 = require("./share/share.module");
+const session_module_1 = require("./auth/session.module");
+const documents_module_1 = require("./documents/documents.module");
+const support_module_1 = require("./support/support.module");
+const account_module_1 = require("./account/account.module");
+const safety_module_1 = require("./safety/safety.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
@@ -77,8 +83,8 @@ exports.AppModule = AppModule = __decorate([
             throttler_1.ThrottlerModule.forRoot({
                 throttlers: [
                     {
-                        ttl: 30000,
-                        limit: 10,
+                        ttl: 60000,
+                        limit: 300,
                     },
                 ],
             }),
@@ -98,6 +104,11 @@ exports.AppModule = AppModule = __decorate([
             media_module_1.MediaModule,
             posts_module_1.PostsModule,
             share_module_1.ShareModule,
+            session_module_1.SessionModule,
+            documents_module_1.DocumentsModule,
+            support_module_1.SupportModule,
+            account_module_1.AccountModule,
+            safety_module_1.SafetyModule,
         ],
         controllers: [app_controller_1.AppController],
         providers: [
@@ -105,7 +116,7 @@ exports.AppModule = AppModule = __decorate([
             otp_service_1.OtpService,
             {
                 provide: core_1.APP_GUARD,
-                useClass: throttler_1.ThrottlerGuard,
+                useClass: app_throttler_guard_1.AppThrottlerGuard,
             },
         ],
     })

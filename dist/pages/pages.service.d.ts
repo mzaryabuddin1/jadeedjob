@@ -7,6 +7,7 @@ import { AssignableRole, ContentGrant, PagePermission, PageRole } from './page-p
 import { PageVerificationService } from './page-verification.service';
 import { FollowService } from 'src/follow/follow.service';
 import { Post } from 'src/posts/entities/post.entity';
+import { City } from 'src/city/entities/city.entity';
 export declare class PagesService {
     private readonly pageRepo;
     private readonly memberRepo;
@@ -15,7 +16,8 @@ export declare class PagesService {
     private readonly verificationService;
     private readonly followService;
     private readonly postRepo;
-    constructor(pageRepo: Repository<Page>, memberRepo: Repository<PageMember>, inviteRepo: Repository<PageInvitation>, userRepo: Repository<User>, verificationService: PageVerificationService, followService: FollowService, postRepo: Repository<Post>);
+    private readonly cityRepo;
+    constructor(pageRepo: Repository<Page>, memberRepo: Repository<PageMember>, inviteRepo: Repository<PageInvitation>, userRepo: Repository<User>, verificationService: PageVerificationService, followService: FollowService, postRepo: Repository<Post>, cityRepo: Repository<City>);
     roleOf(page: Page, userId: number): PageRole | null;
     storedGrants(page: Page, userId: number): ContentGrant[] | null;
     requirePage(id: number): Promise<Page>;
@@ -55,6 +57,7 @@ export declare class PagesService {
         username: string;
         available: boolean;
     }>;
+    private applyCity;
     createPage(data: any, userId: number): Promise<{
         message: string;
         data: Record<string, any>;

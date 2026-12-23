@@ -244,6 +244,7 @@ export class PostsService {
       );
     }
 
+    const previousMedia = post.media ?? [];
     await this.postRepo.manager.transaction(async (m) => {
       let nextMedia = post.media ?? [];
       if (dto.mediaIds !== undefined) {
@@ -311,6 +312,23 @@ export class PostsService {
       }
     });
 
+    if (dto.mediaIds !== undefined) {
+      const updated = await this.postRepo.findOne({ where: { id: postId } });
+      const keptMedia = updated?.media ?? [];
+      const kept = new Set(keptMedia.map((item) => item.id));
+      const keptUrls = new Set(
+        keptMedia
+          .map((item) => item.thumbnailUrl)
+          .filter((url): url is string => !!url),
+      );
+      await this.media.release(
+        previousMedia.filter((item) => !kept.has(item.id)).map((item) => item.id),
+        previousMedia
+          .map((item) => item.thumbnailUrl)
+          .filter((url): url is string => !!url && !keptUrls.has(url)),
+      );
+    }
+
     return this.getOne(userId, postId);
   }
 
@@ -318,6 +336,11 @@ export class PostsService {
     const post = await this.requirePost(postId);
     await this.assertCanManage(post, userId);
     await this.postRepo.update(postId, { deletedAt: new Date() });
+    const media = post.media ?? [];
+    await this.media.release(
+      media.map((item) => item.id),
+      media.map((item) => item.thumbnailUrl).filter((url): url is string => !!url),
+    );
     return { message: 'Post deleted' };
   }
 

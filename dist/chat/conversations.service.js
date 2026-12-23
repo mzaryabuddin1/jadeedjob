@@ -26,6 +26,7 @@ const page_entity_1 = require("../pages/entities/page.entity");
 const job_application_entity_1 = require("../job-application/entities/job-application.entity");
 const chat_events_service_1 = require("./chat-events.service");
 const job_team_util_1 = require("./job-team.util");
+const safety_service_1 = require("../safety/safety.service");
 const FAR_FUTURE = new Date('2100-01-01T00:00:00Z');
 const DM_DAILY_LIMIT = Math.max(1, Number(process.env.CHAT_DM_DAILY_LIMIT) || 30);
 const personView = (u) => u
@@ -50,7 +51,7 @@ const VISIBLE = `(
   ))
 )`;
 let ConversationsService = class ConversationsService {
-    constructor(convRepo, memberRepo, msgRepo, blockRepo, userRepo, jobRepo, pageRepo, appRepo, events) {
+    constructor(convRepo, memberRepo, msgRepo, blockRepo, userRepo, jobRepo, pageRepo, appRepo, events, safety) {
         this.convRepo = convRepo;
         this.memberRepo = memberRepo;
         this.msgRepo = msgRepo;
@@ -60,6 +61,7 @@ let ConversationsService = class ConversationsService {
         this.pageRepo = pageRepo;
         this.appRepo = appRepo;
         this.events = events;
+        this.safety = safety;
     }
     async open(userId, dto) {
         const conv = await this.getOrCreate(userId, dto);
@@ -225,9 +227,11 @@ let ConversationsService = class ConversationsService {
                 { blockerId: b, blockedId: a },
             ],
         });
+        const accountByMe = await this.safety.isBlocked(a, 'user', b);
+        const accountByThem = await this.safety.isBlocked(b, 'user', a);
         return {
-            byMe: rows.some((r) => r.blockerId === a),
-            byThem: rows.some((r) => r.blockerId === b),
+            byMe: rows.some((r) => r.blockerId === a) || accountByMe,
+            byThem: rows.some((r) => r.blockerId === b) || accountByThem,
         };
     }
     async assertNotBlocked(a, b) {
@@ -490,6 +494,7 @@ exports.ConversationsService = ConversationsService = __decorate([
         typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,
-        chat_events_service_1.ChatEvents])
+        chat_events_service_1.ChatEvents,
+        safety_service_1.SafetyService])
 ], ConversationsService);
 //# sourceMappingURL=conversations.service.js.map

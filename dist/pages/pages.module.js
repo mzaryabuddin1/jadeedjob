@@ -22,6 +22,7 @@ const page_verification_entity_1 = require("./entities/page-verification.entity"
 const user_entity_1 = require("../users/entities/user.entity");
 const job_entity_1 = require("../job/entities/job.entity");
 const post_entity_1 = require("../posts/entities/post.entity");
+const city_entity_1 = require("../city/entities/city.entity");
 const notification_module_1 = require("../notification/notification.module");
 const follow_module_1 = require("../follow/follow.module");
 let PagesModule = class PagesModule {
@@ -38,6 +39,7 @@ exports.PagesModule = PagesModule = __decorate([
                 user_entity_1.User,
                 job_entity_1.Job,
                 post_entity_1.Post,
+                city_entity_1.City,
             ]),
             notification_module_1.NotificationModule,
             follow_module_1.FollowModule,

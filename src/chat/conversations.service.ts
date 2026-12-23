@@ -16,6 +16,7 @@ import { Page } from 'src/pages/entities/page.entity';
 import { JobApplication } from 'src/job-application/entities/job-application.entity';
 import { ChatEvents } from './chat-events.service';
 import { JOB_TEAM_ROLES, isJobTeam, jobTeamIds } from './job-team.util';
+import { SafetyService } from 'src/safety/safety.service';
 
 export type OpenDto =
   | { type: 'direct'; userId: number }
@@ -69,6 +70,7 @@ export class ConversationsService {
     @InjectRepository(JobApplication)
     private readonly appRepo: Repository<JobApplication>,
     private readonly events: ChatEvents,
+    private readonly safety: SafetyService,
   ) {}
 
   // ────────────────────────────────────────────────
@@ -286,9 +288,11 @@ export class ConversationsService {
         { blockerId: b, blockedId: a },
       ],
     });
+    const accountByMe = await this.safety.isBlocked(a, 'user', b);
+    const accountByThem = await this.safety.isBlocked(b, 'user', a);
     return {
-      byMe: rows.some((r) => r.blockerId === a),
-      byThem: rows.some((r) => r.blockerId === b),
+      byMe: rows.some((r) => r.blockerId === a) || accountByMe,
+      byThem: rows.some((r) => r.blockerId === b) || accountByThem,
     };
   }
 

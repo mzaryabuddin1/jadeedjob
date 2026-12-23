@@ -22,23 +22,27 @@ const conversation_message_entity_1 = require("./entities/conversation-message.e
 const conversations_service_1 = require("./conversations.service");
 const chat_events_service_1 = require("./chat-events.service");
 const chat_notifier_1 = require("./chat-notifier");
+const chat_attachments_service_1 = require("./chat-attachments.service");
 exports.MESSAGE_TEXT_MAX = 1000;
 const RATE_LIMIT = { count: 20, windowMs: 10_000 };
 let MessagesService = class MessagesService {
-    constructor(convRepo, memberRepo, msgRepo, conversations, events, notifier) {
+    constructor(convRepo, memberRepo, msgRepo, conversations, events, notifier, attachments) {
         this.convRepo = convRepo;
         this.memberRepo = memberRepo;
         this.msgRepo = msgRepo;
         this.conversations = conversations;
         this.events = events;
         this.notifier = notifier;
+        this.attachments = attachments;
         this.recent = new Map();
     }
     async send(userId, conversationId, dto) {
         const { conv, member } = await this.conversations.requireAccess(conversationId, userId);
-        const messageType = dto.messageType ?? (dto.mediaUrl ? 'file' : 'text');
+        const attachmentId = Number(dto.attachmentId) || 0;
+        const messageType = dto.messageType ?? (dto.mediaUrl || attachmentId ? 'file' : 'text');
         const content = dto.content?.trim() || null;
-        const mediaUrl = dto.mediaUrl?.trim() || null;
+        let mediaUrl = dto.mediaUrl?.trim() || null;
+        let claimedId = 0;
         if (!conversation_message_entity_1.MESSAGE_TYPES.includes(messageType)) {
             throw new common_1.BadRequestException('Unknown messageType');
         }
@@ -46,8 +50,8 @@ let MessagesService = class MessagesService {
             if (!content)
                 throw new common_1.BadRequestException('Text messages must include content');
         }
-        else if (!mediaUrl) {
-            throw new common_1.BadRequestException('Media messages must include mediaUrl');
+        else if (!attachmentId && !mediaUrl) {
+            throw new common_1.BadRequestException('Media messages must include attachmentId or mediaUrl');
         }
         if (content && content.length > exports.MESSAGE_TEXT_MAX) {
             throw new common_1.BadRequestException(`A message can be at most ${exports.MESSAGE_TEXT_MAX} characters`);
@@ -61,6 +65,11 @@ let MessagesService = class MessagesService {
             });
             if (dup)
                 return { ...(await this.views([dup]))[0], duplicate: true };
+        }
+        if (messageType !== 'text' && attachmentId) {
+            const claimed = await this.attachments.claim(userId, attachmentId, conversationId);
+            claimedId = claimed.id;
+            mediaUrl = this.attachments.fileUrl(claimed.id);
         }
         await this.conversations.assertCanSend(conv, userId);
         this.checkRate(userId);
@@ -88,6 +97,8 @@ let MessagesService = class MessagesService {
             this.convRepo.update(conv.id, { lastMessageId: saved.id, lastMessageAt: saved.createdAt }),
             this.memberRepo.update(member.id, { lastReadMessageId: saved.id }),
         ]);
+        if (claimedId)
+            await this.attachments.bindMessage(claimedId, saved.id);
         const view = (await this.views([saved]))[0];
         this.events.emitToUsers(await this.conversations.audience(conv), 'message:new', {
             conversationId: conv.id,
@@ -95,14 +106,18 @@ let MessagesService = class MessagesService {
         });
         void this.conversations
             .recipientsFor(conv, userId)
-            .then((recipients) => this.notifier.onMessage(conv, saved, recipients));
+            .then((recipients) => this.notifier.onMessage(conv, saved, recipients))
+            .catch(() => undefined);
         return view;
     }
     checkRate(userId) {
         const now = Date.now();
         const list = (this.recent.get(userId) ?? []).filter((t) => now - t < RATE_LIMIT.windowMs);
         if (list.length >= RATE_LIMIT.count) {
-            throw new common_1.HttpException('You are sending messages too fast', 429);
+            throw new common_1.HttpException({
+                message: 'You are sending messages too fast',
+                retryAfter: Math.ceil(RATE_LIMIT.windowMs / 1000),
+            }, 429);
         }
         list.push(now);
         this.recent.set(userId, list);
@@ -186,6 +201,7 @@ exports.MessagesService = MessagesService = __decorate([
         typeorm_2.Repository,
         conversations_service_1.ConversationsService,
         chat_events_service_1.ChatEvents,
-        chat_notifier_1.ChatNotifier])
+        chat_notifier_1.ChatNotifier,
+        chat_attachments_service_1.ChatAttachmentsService])
 ], MessagesService);
 //# sourceMappingURL=messages.service.js.map

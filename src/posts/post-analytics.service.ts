@@ -10,6 +10,7 @@ import {
   PostStatsDaily,
   PostViewer,
 } from './entities/post-engagement.entities';
+import { PostAnalyticsEvent } from './entities/post-analytics-event.entity';
 import { PostsService } from './posts.service';
 import { PostStatsService } from './post-stats.service';
 import { Follow } from 'src/follow/follow.entity';
@@ -24,6 +25,8 @@ export type ViewEvent = {
   type: 'impression' | 'view';
   watchMs?: number;
   completed?: boolean;
+  /** Client id for this event. A retry with the same id is counted once. */
+  eventId?: string;
 };
 
 const MAX_WATCH_MS = 10 * 60 * 1000;
@@ -43,6 +46,8 @@ export class PostAnalyticsService {
     @InjectRepository(Post) private readonly postRepo: Repository<Post>,
     @InjectRepository(PostStatsDaily)
     private readonly statsRepo: Repository<PostStatsDaily>,
+    @InjectRepository(PostAnalyticsEvent)
+    private readonly eventRepo: Repository<PostAnalyticsEvent>,
     @InjectRepository(Follow) private readonly followRepo: Repository<Follow>,
     @InjectRepository(User) private readonly userRepo: Repository<User>,
     @InjectRepository(Page) private readonly pageRepo: Repository<Page>,
@@ -71,12 +76,39 @@ export class PostAnalyticsService {
       { impressions: number; views: number; watch: number; completions: number }
     >();
     let ignored = 0;
+    let duplicates = 0;
+    const seenInBatch = new Set<string>();
     for (const e of events) {
       const post = byId.get(e.postId);
       // unknown / deleted posts and people viewing their own content do not count
       if (!post || post.authorId === viewerId) {
         ignored++;
         continue;
+      }
+      const eventId = e.eventId?.trim();
+      if (eventId) {
+        if (seenInBatch.has(eventId)) {
+          duplicates++;
+          continue;
+        }
+        seenInBatch.add(eventId);
+        const inserted = await this.eventRepo
+          .createQueryBuilder()
+          .insert()
+          .into(PostAnalyticsEvent)
+          .values({
+            userId: viewerId,
+            eventId,
+            postId: post.id,
+            type: e.type,
+          })
+          .orIgnore()
+          .updateEntity(false)
+          .execute();
+        if (!((inserted.raw?.affectedRows ?? 0) > 0)) {
+          duplicates++;
+          continue;
+        }
       }
       const a = acc.get(post.id) ?? {
         impressions: 0,
@@ -136,7 +168,11 @@ export class PostAnalyticsService {
       });
     }
 
-    return { accepted: events.length - ignored, ignored };
+    return {
+      accepted: events.length - ignored - duplicates,
+      ignored,
+      duplicates,
+    };
   }
 
   // ────────────────────────────────────────────────

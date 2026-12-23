@@ -14,9 +14,15 @@ let AllExceptionsFilter = AllExceptionsFilter_1 = class AllExceptionsFilter {
         this.logger = new common_1.Logger(AllExceptionsFilter_1.name);
     }
     catch(exception, host) {
+        if (host.getType() !== 'http') {
+            this.logger.error(`Non-HTTP ${host.getType()} error`, exception instanceof Error ? exception.stack : String(exception));
+            return;
+        }
         const ctx = host.switchToHttp();
         const response = ctx.getResponse();
         const request = ctx.getRequest();
+        if (response.headersSent)
+            return;
         let status = common_1.HttpStatus.INTERNAL_SERVER_ERROR;
         let message = 'Internal server error';
         let error = 'Internal Server Error';
@@ -26,6 +32,7 @@ let AllExceptionsFilter = AllExceptionsFilter_1 = class AllExceptionsFilter {
         let field;
         let nextChangeAt;
         let pages;
+        let retryAfter;
         if (exception instanceof common_1.HttpException) {
             status = exception.getStatus();
             const body = exception.getResponse();
@@ -51,7 +58,21 @@ let AllExceptionsFilter = AllExceptionsFilter_1 = class AllExceptionsFilter {
                     nextChangeAt = obj.nextChangeAt;
                 if (Array.isArray(obj.pages))
                     pages = obj.pages;
+                if (Number.isFinite(Number(obj.retryAfter))) {
+                    retryAfter = Math.max(1, Math.ceil(Number(obj.retryAfter)));
+                }
             }
+        }
+        else if (exception &&
+            typeof exception === 'object' &&
+            exception.name === 'MulterError') {
+            const err = exception;
+            status = common_1.HttpStatus.BAD_REQUEST;
+            error = 'Bad Request';
+            message =
+                err.code === 'LIMIT_FILE_SIZE'
+                    ? 'The file is larger than the allowed size'
+                    : err.message || 'The file could not be uploaded';
         }
         else if (exception && typeof exception === 'object') {
             const err = exception;
@@ -63,9 +84,6 @@ let AllExceptionsFilter = AllExceptionsFilter_1 = class AllExceptionsFilter {
             error = err.name || err.code || 'Error';
             details = {
                 code: err.code ?? err.driverError?.code,
-                errno: err.errno ?? err.driverError?.errno,
-                sqlState: err.sqlState ?? err.driverError?.sqlState,
-                sql: err.sql,
             };
             Object.keys(details).forEach((k) => {
                 if (details[k] == null)
@@ -78,10 +96,23 @@ let AllExceptionsFilter = AllExceptionsFilter_1 = class AllExceptionsFilter {
             message = String(exception);
         }
         this.logger.error(`${request.method} ${request.url} → ${status}`, exception instanceof Error ? exception.stack : String(exception));
+        if (status === 404 && typeof message === 'string' && message.startsWith('Cannot ')) {
+            message = 'Not found';
+        }
+        if (status === 429) {
+            const header = Number(response.getHeader('Retry-After'));
+            if (!retryAfter && Number.isFinite(header) && header > 0) {
+                retryAfter = Math.ceil(header);
+            }
+            if (!retryAfter)
+                retryAfter = 60;
+            response.setHeader('Retry-After', String(retryAfter));
+        }
         response.status(status).json({
             statusCode: status,
             error,
             message,
+            ...(retryAfter ? { retryAfter } : {}),
             ...(code ? { code } : {}),
             ...(field ? { field } : {}),
             ...(errors ? { errors } : {}),

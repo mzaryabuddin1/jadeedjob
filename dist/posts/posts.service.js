@@ -164,6 +164,7 @@ let PostsService = class PostsService {
             (dto.durationMs < 1000 || dto.durationMs > exports.REEL_DURATION_MAX_MS)) {
             throw new common_1.BadRequestException(`Reel length must be between 1 and ${exports.REEL_DURATION_MAX_MS / 1000} seconds`);
         }
+        const previousMedia = post.media ?? [];
         await this.postRepo.manager.transaction(async (m) => {
             let nextMedia = post.media ?? [];
             if (dto.mediaIds !== undefined) {
@@ -216,12 +217,25 @@ let PostsService = class PostsService {
                 await this.saveHashtags(m, postId, extractHashtags(patch.text));
             }
         });
+        if (dto.mediaIds !== undefined) {
+            const updated = await this.postRepo.findOne({ where: { id: postId } });
+            const keptMedia = updated?.media ?? [];
+            const kept = new Set(keptMedia.map((item) => item.id));
+            const keptUrls = new Set(keptMedia
+                .map((item) => item.thumbnailUrl)
+                .filter((url) => !!url));
+            await this.media.release(previousMedia.filter((item) => !kept.has(item.id)).map((item) => item.id), previousMedia
+                .map((item) => item.thumbnailUrl)
+                .filter((url) => !!url && !keptUrls.has(url)));
+        }
         return this.getOne(userId, postId);
     }
     async remove(userId, postId) {
         const post = await this.requirePost(postId);
         await this.assertCanManage(post, userId);
         await this.postRepo.update(postId, { deletedAt: new Date() });
+        const media = post.media ?? [];
+        await this.media.release(media.map((item) => item.id), media.map((item) => item.thumbnailUrl).filter((url) => !!url));
         return { message: 'Post deleted' };
     }
     async saveHashtags(m, postId, tags) {

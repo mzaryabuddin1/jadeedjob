@@ -60,6 +60,10 @@ export class Page {
   @Column({ nullable: true })
   city: string;
 
+  /** Optional city list id. `city` stays the display name, including free-text names. */
+  @Column({ type: 'int', nullable: true })
+  cityId: number | null;
+
   @Column({ nullable: true })
   postal_code: string;
 

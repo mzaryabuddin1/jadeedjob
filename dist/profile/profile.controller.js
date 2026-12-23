@@ -64,9 +64,11 @@ const experienceFields = {
     company_name: str(150),
     pageId: joi_1.default.number().integer().positive().allow(null),
     designation: str(150),
-    department: str(100),
-    employment_type: joi_1.default.string().valid(...EMPLOYMENT_TYPES),
-    location: str(150),
+    department: str(100).allow(null, ''),
+    employment_type: joi_1.default.string()
+        .valid(...EMPLOYMENT_TYPES)
+        .allow(null, ''),
+    location: str(150).allow(null, ''),
     from_date: joi_1.default.date(),
     to_date: joi_1.default.date().allow(null),
     currently_working: joi_1.default.boolean(),
@@ -81,8 +83,8 @@ const experienceCreate = joi_1.default.object({
 const experienceUpdate = joi_1.default.object(experienceFields).min(1);
 const educationFields = {
     institution_name: str(200),
-    highest_qualification: str(150),
-    field_of_study: str(150),
+    highest_qualification: str(150).allow(null, ''),
+    field_of_study: str(150).allow(null, ''),
     start_year: year().allow(null, ''),
     graduation_year: joi_1.default.string().trim().max(10).allow(null, ''),
     gpa_or_grade: str(30).allow(null, ''),
@@ -96,8 +98,8 @@ const educationCreate = joi_1.default.object({
 const educationUpdate = joi_1.default.object(educationFields).min(1);
 const certificationFields = {
     certification_name: str(200),
-    issuing_institution: str(200),
-    certification_date: joi_1.default.date(),
+    issuing_institution: str(200).allow(null, ''),
+    certification_date: joi_1.default.date().allow(null),
     expiry_date: joi_1.default.date().allow(null),
     credential_id: str(100).allow(null, ''),
     credential_url: url().allow('', null),
@@ -356,7 +358,34 @@ __decorate([
 ], ProfileController.prototype, "addExperience", null);
 __decorate([
     (0, common_1.Patch)('me/experience/:id'),
-    (0, swagger_1.ApiOperation)({ summary: 'Edit an experience (send only what changes)' }),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Edit an experience (send only what changes)',
+        description: 'Send only the fields that changed. Omitted fields stay as they are. `null` clears `department`, `employment_type`, `location`, `key_responsibilities`, `experience_certificate`, and `pageId`. `to_date` can be `null` only when `currently_working` is true. `designation`, `from_date`, and the company (`company_name` or `pageId`) cannot be cleared. The response is the saved row.',
+    }),
+    (0, swagger_1.ApiOkResponse)({ schema: { type: 'object' } }),
+    (0, swagger_1.ApiResponse)({ status: 400, schema: { example: fieldErrorExample } }),
+    (0, swagger_1.ApiBody)({
+        schema: {
+            type: 'object',
+            properties: {
+                company_name: { type: 'string', example: 'Acme Traders' },
+                pageId: { type: 'number', nullable: true, example: 3 },
+                designation: { type: 'string', example: 'Supervisor' },
+                department: { type: 'string', nullable: true },
+                employment_type: {
+                    type: 'string',
+                    enum: EMPLOYMENT_TYPES,
+                    nullable: true,
+                },
+                location: { type: 'string', nullable: true, example: 'Karachi' },
+                from_date: { type: 'string', format: 'date', example: '2020-03-01' },
+                to_date: { type: 'string', format: 'date', nullable: true },
+                currently_working: { type: 'boolean' },
+                key_responsibilities: { type: 'string', nullable: true },
+                experience_certificate: { type: 'string', nullable: true },
+            },
+        },
+    }),
     __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
     __param(1, body(experienceUpdate)),
     __param(2, (0, common_1.Req)()),
@@ -417,7 +446,27 @@ __decorate([
 ], ProfileController.prototype, "addEducation", null);
 __decorate([
     (0, common_1.Patch)('me/education/:id'),
-    (0, swagger_1.ApiOperation)({ summary: 'Edit an education entry' }),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Edit an education entry',
+        description: 'Send only the fields that changed. `null` clears `highest_qualification`, `field_of_study`, `start_year`, `graduation_year`, `gpa_or_grade`, `description`, and `degree_document`. `institution_name` cannot be cleared. `graduation_year` cannot be before `start_year`.',
+    }),
+    (0, swagger_1.ApiOkResponse)({ schema: { type: 'object' } }),
+    (0, swagger_1.ApiResponse)({ status: 400, schema: { example: fieldErrorExample } }),
+    (0, swagger_1.ApiBody)({
+        schema: {
+            type: 'object',
+            properties: {
+                institution_name: { type: 'string', example: 'University of Karachi' },
+                highest_qualification: { type: 'string', nullable: true },
+                field_of_study: { type: 'string', nullable: true },
+                start_year: { type: 'string', nullable: true, example: '2016' },
+                graduation_year: { type: 'string', nullable: true, example: '2020' },
+                gpa_or_grade: { type: 'string', nullable: true },
+                description: { type: 'string', nullable: true },
+                degree_document: { type: 'string', nullable: true },
+            },
+        },
+    }),
     __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
     __param(1, body(educationUpdate)),
     __param(2, (0, common_1.Req)()),
@@ -477,7 +526,26 @@ __decorate([
 ], ProfileController.prototype, "addCertification", null);
 __decorate([
     (0, common_1.Patch)('me/certifications/:id'),
-    (0, swagger_1.ApiOperation)({ summary: 'Edit a certification' }),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Edit a certification',
+        description: 'Send only the fields that changed. `null` clears `issuing_institution`, `certification_date`, `expiry_date`, `credential_id`, `credential_url`, and `certificate_file`. `certification_name` cannot be cleared. `expiry_date` cannot be before `certification_date`.',
+    }),
+    (0, swagger_1.ApiOkResponse)({ schema: { type: 'object' } }),
+    (0, swagger_1.ApiResponse)({ status: 400, schema: { example: fieldErrorExample } }),
+    (0, swagger_1.ApiBody)({
+        schema: {
+            type: 'object',
+            properties: {
+                certification_name: { type: 'string', example: 'Forklift operator' },
+                issuing_institution: { type: 'string', nullable: true },
+                certification_date: { type: 'string', format: 'date', nullable: true },
+                expiry_date: { type: 'string', format: 'date', nullable: true },
+                credential_id: { type: 'string', nullable: true },
+                credential_url: { type: 'string', nullable: true },
+                certificate_file: { type: 'string', nullable: true },
+            },
+        },
+    }),
     __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
     __param(1, body(certificationUpdate)),
     __param(2, (0, common_1.Req)()),
@@ -533,7 +601,33 @@ __decorate([
 ], ProfileController.prototype, "addLanguage", null);
 __decorate([
     (0, common_1.Patch)('me/languages/:id'),
-    (0, swagger_1.ApiOperation)({ summary: 'Edit a language (name and / or level)' }),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Edit a language (name and / or level)',
+        description: 'Send `language_name`, `proficiency`, or both. Neither field can be cleared: omit a field to leave it unchanged. Levels: `basic`, `conversational`, `fluent`, `native`. A duplicate name is 409.',
+    }),
+    (0, swagger_1.ApiOkResponse)({
+        schema: {
+            type: 'object',
+            properties: {
+                id: { type: 'number' },
+                language_name: { type: 'string' },
+                proficiency: { type: 'string' },
+            },
+        },
+    }),
+    (0, swagger_1.ApiBody)({
+        schema: {
+            type: 'object',
+            properties: {
+                language_name: { type: 'string', example: 'Urdu' },
+                proficiency: {
+                    type: 'string',
+                    enum: [...user_language_entity_1.LANGUAGE_LEVELS],
+                    example: 'fluent',
+                },
+            },
+        },
+    }),
     __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
     __param(1, body(languageUpdate)),
     __param(2, (0, common_1.Req)()),

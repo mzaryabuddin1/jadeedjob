@@ -187,7 +187,28 @@ let AuthService = class AuthService {
         return this.pendingKycResponse(pending);
     }
     generateToken(user) {
-        return this.jwtService.sign({ id: user.id });
+        return this.jwtService.sign({ id: user.id, jti: (0, crypto_1.randomUUID)() });
+    }
+    async assertPhoneAvailable(phone, excludeUserId) {
+        const normalized = String(phone).trim();
+        if (!normalized) {
+            throw new common_1.BadRequestException('phone is required');
+        }
+        const existing = await this.userRepo.findOne({
+            where: { phone: normalized },
+            select: ['id'],
+        });
+        if (existing && existing.id !== excludeUserId) {
+            throw new common_1.BadRequestException('Phone already registered');
+        }
+    }
+    async updateUserPhone(userId, phone) {
+        await this.assertPhoneAvailable(phone, userId);
+        const user = await this.findUserById(userId);
+        if (!user)
+            throw new common_1.UnauthorizedException('User not found');
+        user.phone = String(phone).trim();
+        return this.userRepo.save(user);
     }
     async listDebugAccounts() {
         const users = await this.userRepo.find({

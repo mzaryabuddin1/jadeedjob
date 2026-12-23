@@ -8,6 +8,8 @@ import { PublicUploadUrlInterceptor } from './common/interceptors/public-upload-
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  // Behind the live proxy, rate limits must key off the client, not the proxy.
+  app.getHttpAdapter().getInstance().set('trust proxy', 1);
 
   app.useGlobalFilters(new AllExceptionsFilter());
   app.useGlobalInterceptors(new PublicUploadUrlInterceptor());

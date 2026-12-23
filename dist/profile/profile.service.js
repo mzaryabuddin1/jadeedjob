@@ -424,6 +424,16 @@ let ProfileService = class ProfileService {
             ]);
         }
         v.currently_working = !!v.currently_working;
+        for (const field of [
+            'department',
+            'employment_type',
+            'location',
+            'key_responsibilities',
+            'experience_certificate',
+        ]) {
+            if (v[field] === '')
+                v[field] = null;
+        }
         return v;
     }
     async addEducation(userId, data) {
@@ -468,6 +478,18 @@ let ProfileService = class ProfileService {
                     message: 'graduation_year cannot be before start_year',
                 },
             ]);
+        }
+        for (const field of [
+            'highest_qualification',
+            'field_of_study',
+            'start_year',
+            'graduation_year',
+            'gpa_or_grade',
+            'description',
+            'degree_document',
+        ]) {
+            if (v[field] === '')
+                v[field] = null;
         }
         return v;
     }
@@ -516,6 +538,17 @@ let ProfileService = class ProfileService {
                     message: 'expiry_date cannot be before certification_date',
                 },
             ]);
+        }
+        for (const field of [
+            'issuing_institution',
+            'certification_date',
+            'expiry_date',
+            'credential_id',
+            'credential_url',
+            'certificate_file',
+        ]) {
+            if (v[field] === '')
+                v[field] = null;
         }
         return v;
     }

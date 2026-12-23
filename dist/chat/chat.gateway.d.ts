@@ -4,6 +4,7 @@ import { Server, Socket } from 'socket.io';
 import { ChatService } from './chat.service';
 import { SendMessageDto } from './dto/send-message.dto';
 import { ChatEvents } from './chat-events.service';
+import { SessionService } from 'src/auth/session.service';
 import { ConversationsService } from './conversations.service';
 import { MessagesService, SendDto } from './messages.service';
 type Ack<T> = {
@@ -19,9 +20,10 @@ export declare class ChatGateway implements OnGatewayInit, OnGatewayConnection, 
     private readonly events;
     private readonly conversations;
     private readonly messages;
+    private readonly sessions;
     server: Server;
     private readonly typingAt;
-    constructor(chatService: ChatService, jwtService: JwtService, events: ChatEvents, conversations: ConversationsService, messages: MessagesService);
+    constructor(chatService: ChatService, jwtService: JwtService, events: ChatEvents, conversations: ConversationsService, messages: MessagesService, sessions: SessionService);
     afterInit(server: Server): void;
     handleConnection(client: Socket): Promise<void>;
     handleDisconnect(client: Socket): void;

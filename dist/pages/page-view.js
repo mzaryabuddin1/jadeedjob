@@ -18,6 +18,7 @@ const PUBLIC_FIELDS = [
     'country',
     'state',
     'city',
+    'cityId',
     'postal_code',
     'address_line1',
     'address_line2',

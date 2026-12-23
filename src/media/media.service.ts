@@ -12,6 +12,7 @@ import { join } from 'path';
 import { EntityManager, In, IsNull, LessThan, Repository } from 'typeorm';
 import { MediaFile, MediaKind } from './media-file.entity';
 import { publicOrigin } from 'src/common/public-url';
+import { Post } from 'src/posts/entities/post.entity';
 
 export const MEDIA_DIR = './uploads/media';
 
@@ -75,6 +76,7 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     @InjectRepository(MediaFile) private readonly repo: Repository<MediaFile>,
+    @InjectRepository(Post) private readonly postRepo: Repository<Post>,
   ) {}
 
   publicUrl(filename: string) {
@@ -149,11 +151,55 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
     return ids.map((id) => byId.get(id)!);
   }
 
-  /** Delete one of my files that no post uses yet */
+  /**
+   * Mark files unused when no live post still points at them.
+   * A deleted post used to leave `usedAt` set, so the file stayed "in use".
+   */
+  async release(ids: number[], urls: string[] = []) {
+    const uniqueIds = [...new Set(ids.map(Number).filter((id) => id > 0))];
+    const uniqueUrls = [...new Set(urls.filter(Boolean))];
+    if (!uniqueIds.length && !uniqueUrls.length) return;
+
+    const rows = await this.repo.find({
+      where: [
+        ...(uniqueIds.length ? [{ id: In(uniqueIds) }] : []),
+        ...(uniqueUrls.length ? [{ url: In(uniqueUrls) }] : []),
+      ],
+    });
+    for (const row of rows) {
+      if (await this.usedByLivePost(row)) continue;
+      await this.repo.update(row.id, { usedAt: null });
+    }
+  }
+
+  /** True when a post that is not deleted still references this file. */
+  private async usedByLivePost(row: MediaFile) {
+    const found = await this.postRepo
+      .createQueryBuilder('p')
+      .select('p.id')
+      .where('p.deletedAt IS NULL')
+      .andWhere(
+        `EXISTS (
+          SELECT 1 FROM JSON_TABLE(
+            p.media,
+            '$[*]' COLUMNS (
+              mid INT PATH '$.id',
+              thumb VARCHAR(500) PATH '$.thumbnailUrl'
+            )
+          ) jt
+          WHERE jt.mid = :id OR jt.thumb = :url
+        )`,
+        { id: row.id, url: row.url },
+      )
+      .getOne();
+    return !!found;
+  }
+
+  /** Delete one of my files that no live post uses */
   async deleteUnused(userId: number, id: number) {
     const row = await this.repo.findOne({ where: { id, userId } });
     if (!row) throw new NotFoundException('File not found');
-    if (row.usedAt) {
+    if (row.usedAt && (await this.usedByLivePost(row))) {
       throw new BadRequestException('This file is used by a post');
     }
     await this.unlink(row.filename);

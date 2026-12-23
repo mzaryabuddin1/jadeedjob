@@ -16,7 +16,8 @@ import { LanguageModule } from './language/language.module';
 import { CityModule } from './city/city.module';
 
 // Throttling
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
 import { APP_GUARD } from '@nestjs/core';
 import { FilterModule } from './filter/filter.module';
 import { JobModule } from './job/job.module';
@@ -37,6 +38,11 @@ import { DiscoverModule } from './discover/discover.module';
 import { MediaModule } from './media/media.module';
 import { PostsModule } from './posts/posts.module';
 import { ShareModule } from './share/share.module';
+import { SessionModule } from './auth/session.module';
+import { DocumentsModule } from './documents/documents.module';
+import { SupportModule } from './support/support.module';
+import { AccountModule } from './account/account.module';
+import { SafetyModule } from './safety/safety.module';
 
 @Module({
   imports: [
@@ -75,8 +81,10 @@ import { ShareModule } from './share/share.module';
     ThrottlerModule.forRoot({
       throttlers: [
         {
-          ttl: 30000, // 30 seconds window
-          limit: 10, // 1 request per IP per window
+          ttl: 60000,
+          // A phone opens several screens at once. 10 requests / 30s made
+          // normal status, rating, and notification calls return 429.
+          limit: 300,
         },
       ],
     }),
@@ -96,6 +104,11 @@ import { ShareModule } from './share/share.module';
     MediaModule,
     PostsModule,
     ShareModule,
+    SessionModule,
+    DocumentsModule,
+    SupportModule,
+    AccountModule,
+    SafetyModule,
   ],
   controllers: [AppController],
   providers: [
@@ -103,7 +116,7 @@ import { ShareModule } from './share/share.module';
     OtpService,
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard, // ⬅️ Apply Throttler globally
+      useClass: AppThrottlerGuard,
     },
   ],
 })

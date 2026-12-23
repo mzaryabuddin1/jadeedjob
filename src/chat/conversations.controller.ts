@@ -9,21 +9,31 @@ import {
   Post,
   Query,
   Req,
+  StreamableFile,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
   ApiBody,
+  ApiConsumes,
   ApiOperation,
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import Joi from 'joi';
+import { memoryStorage } from 'multer';
 import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { JoiValidationPipe } from 'src/common/pipes/joi-validation.pipe';
 import { ConversationsService, OpenDto } from './conversations.service';
 import { MessagesService } from './messages.service';
+import {
+  ChatAttachmentsService,
+  CHAT_ATTACHMENT_MAX_BYTES,
+} from './chat-attachments.service';
 
 const id = () => Joi.number().integer().positive();
 
@@ -40,6 +50,7 @@ const openSchema = Joi.object({
 const sendSchema = Joi.object({
   content: Joi.string().allow(''),
   mediaUrl: Joi.string().max(2000),
+  attachmentId: Joi.number().integer().positive(),
   messageType: Joi.string().valid('text', 'image', 'video', 'audio', 'file'),
   clientMsgId: Joi.string().max(64),
 });
@@ -71,6 +82,7 @@ export class ConversationsController {
   constructor(
     private readonly conversations: ConversationsService,
     private readonly messages: MessagesService,
+    private readonly attachments: ChatAttachmentsService,
   ) {}
 
   @Post('conversations')
@@ -128,6 +140,44 @@ export class ConversationsController {
     return this.conversations.unreadTotal(req.user.id);
   }
 
+  @Post('attachments')
+  @ApiOperation({
+    summary: 'Upload a private chat attachment',
+    description: [
+      'JWT required. Multipart field `file`.',
+      'Images JPG/PNG/WEBP/GIF max 10 MB. Videos MP4/MOV/WEBM max 100 MB. Audio MP3/M4A/AAC/WAV max 20 MB. PDF max 10 MB.',
+      'Returns `{ id, filePath, fileUrl }`. Send `attachmentId` with the message. The file is not public: download with `GET /chat/attachments/{id}/file` and a JWT. Only the uploader, and later the people in that chat, can open it.',
+      'Retry: a retry uploads a new file and returns a new id. Unused uploads are deleted after 24 hours.',
+    ].join('\n'),
+  })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: CHAT_ATTACHMENT_MAX_BYTES },
+    }),
+  )
+  uploadAttachment(@UploadedFile() file: Express.Multer.File, @Req() req: any) {
+    return this.attachments.upload(req.user.id, file);
+  }
+
+  @Get('attachments/:id/file')
+  @ApiOperation({
+    summary: 'Download a private chat attachment',
+    description:
+      'JWT required. The uploader can download it before sending. After it is sent, every current member of that chat can download it.',
+  })
+  async attachmentFile(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+  ) {
+    const file = await this.attachments.file(req.user.id, id);
+    return new StreamableFile(file.stream, {
+      type: file.mimeType,
+      disposition: `inline; filename="${file.originalName.replace(/"/g, '')}"`,
+    });
+  }
+
   @Get('blocks')
   @ApiOperation({ summary: 'People I blocked' })
   blocks(@Req() req: any) {
@@ -180,7 +230,7 @@ export class ConversationsController {
   @ApiOperation({
     summary: 'Send a message (REST fallback of the socket event)',
     description: [
-      'Text: `{content}` (max 1000). Media: upload with `POST /files/upload`, then `{messageType:"image"|"video"|"audio"|"file", mediaUrl, content?}`.',
+      'Text: `{content}` (max 1000). Media: upload with `POST /chat/attachments`, then `{messageType:"image"|"video"|"audio"|"file", attachmentId, content?}`. Older apps may still send a public `mediaUrl`.',
       'Send a unique `clientMsgId` and retry freely: the same id is stored once (`duplicate: true` on a repeat).',
       'The applicant and every current employer receive it live as `message:new` on namespace `/chat` (`https://api.jobsloot.com/chat`) without refreshing. Mute does not stop that event. Offline members get one merged push.',
     ].join('\n'),
@@ -191,6 +241,7 @@ export class ConversationsController {
       properties: {
         content: { type: 'string', example: 'Is the job still open?' },
         mediaUrl: { type: 'string' },
+        attachmentId: { type: 'number', example: 8 },
         messageType: { type: 'string', enum: ['text', 'image', 'video', 'audio', 'file'], default: 'text' },
         clientMsgId: { type: 'string', example: 'a1b2c3' },
       },

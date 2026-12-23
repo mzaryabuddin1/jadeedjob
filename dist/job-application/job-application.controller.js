@@ -50,7 +50,7 @@ __decorate([
         description: [
             'A user can apply **once** per job (400 `You already applied to this job`), and not to their own job.',
             'A closed job (or a draft / inactive one) returns 400 `This job is closed and is not accepting applications`. The check and the insert run together, so a late apply cannot land after close.',
-            'The job owner is **not** pinged instantly: applications are queued and merged into ONE notification after ~30 seconds,',
+            'The job owner is **not** pinged instantly: applications are queued and merged into ONE notification after ~30 seconds, even if the job is closed before that batch is sent,',
             'e.g. `3 people applied to your job "X" (12 total)`. Busy jobs are spaced out (at least 2 min between notifications).',
             "Push/email follow the owner's `notification-settings`. Push `data`: `type=job_application, jobId, jobTitle, title, text, count, totalApplications, applicantIds, applicantNames, applicationId, createdAt, path`.",
         ].join('\n'),

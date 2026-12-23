@@ -26,6 +26,7 @@ import Joi from 'joi';
 import { UsersService } from 'src/users/users.service';
 import { User } from 'src/users/entities/user.entity';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { SessionService } from './session.service';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -34,6 +35,7 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly otpService: OtpService,
     private readonly usersService: UsersService,
+    private readonly sessions: SessionService,
   ) {}
 
   private assertValidOtp(key: string, code: string, purpose?: string) {
@@ -389,6 +391,88 @@ export class AuthController {
       language: body.language,
       terms_and_condition: body.terms_and_condition,
     });
+  }
+
+  @Post('logout')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT')
+  @ApiOperation({
+    summary: 'Log out this session',
+    description:
+      'Invalidates the access token that was sent with this request. Other devices stay signed in. The same token is rejected afterwards, including on the chat socket.',
+  })
+  async logout(@Req() req: any) {
+    await this.sessions.revoke(req.user.id, req.accessToken);
+    return { message: 'Logged out' };
+  }
+
+  @Post('update-phone/send-otp')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT')
+  @ApiOperation({
+    summary: 'Change phone — send OTP',
+    description:
+      'JWT required. Independent of KYC. The new phone must not belong to another account. Dev OTP = 123456.',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['phone'],
+      properties: { phone: { type: 'string', example: '+923009998887' } },
+    },
+  })
+  async sendUpdatePhoneOtp(@Req() req: any, @Body() body: { phone: string }) {
+    const phone = String(body?.phone ?? '').trim();
+    if (!phone) throw new BadRequestException('phone is required');
+    await this.authService.assertPhoneAvailable(phone, req.user.id);
+    const otp = this.otpService.generateOTP(
+      `update-phone:${req.user.id}`,
+      { purpose: 'update-phone', phone, userId: req.user.id },
+      'phone',
+    );
+    return { message: `OTP sent to ${phone}`, otp };
+  }
+
+  @Post('update-phone/verify-otp')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT')
+  @ApiOperation({
+    summary: 'Change phone — verify OTP',
+    description:
+      'Updates the signed-in account phone. Does not run KYC and does not change email.',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['phone', 'code'],
+      properties: {
+        phone: { type: 'string', example: '+923009998887' },
+        code: { type: 'string', example: '123456' },
+      },
+    },
+  })
+  async verifyUpdatePhoneOtp(
+    @Req() req: any,
+    @Body() body: { phone: string; code: string },
+  ) {
+    const phone = String(body?.phone ?? '').trim();
+    const entry = this.assertValidOtp(
+      `update-phone:${req.user.id}`,
+      String(body?.code ?? ''),
+      'update-phone',
+    );
+    if (entry.registrationData?.userId !== req.user.id) {
+      throw new UnauthorizedException('OTP does not belong to this user');
+    }
+    if (entry.registrationData?.phone !== phone) {
+      throw new BadRequestException('phone does not match the OTP request');
+    }
+    const user = await this.authService.updateUserPhone(req.user.id, phone);
+    this.otpService.deleteOtp(`update-phone:${req.user.id}`);
+    return {
+      message: 'Phone updated successfully',
+      user: this.authService.toPublicUser(user),
+    };
   }
 
   @Post('update-email/send-otp')

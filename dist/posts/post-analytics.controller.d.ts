@@ -5,6 +5,7 @@ export declare class PostAnalyticsController {
     events(body: any, req: any): Promise<{
         accepted: number;
         ignored: number;
+        duplicates: number;
     }>;
     postAnalytics(id: number, days: string, req: any): Promise<{
         post: {
