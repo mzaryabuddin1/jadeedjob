@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Controller,
   Delete,
+  Get,
   Param,
   ParseIntPipe,
   Post,
@@ -49,6 +50,7 @@ export class MediaController {
       'Returns `{ id, kind, url, mimeType, size }`. `url` is `https://api.jobsloot.com/uploads/media/<file>`. Send the `id` in `mediaIds` of `POST /posts` (a reel needs exactly one video; send an image id as `thumbnailMediaId` for the cover).',
       'Retry: a retry uploads the file again and returns a new `id`. Keep the last successful id. A failed attempt does not change a file already attached to a post.',
       'Orphan cleanup: files that no post uses within 24 hours are deleted automatically. Videos support seeking (HTTP range requests).',
+      'Reels and videos: prefer `POST /media/video-upload` (streamed HLS from Mux, loads smoothly on slow networks). This endpoint stores the video as a plain MP4 on our server and is kept for images and as a fallback.',
     ].join('\n'),
   })
   @ApiConsumes('multipart/form-data')
@@ -86,6 +88,32 @@ export class MediaController {
   upload(@UploadedFile() file: Express.Multer.File, @Req() req: any) {
     if (!file) throw new BadRequestException('No file provided (field: file)');
     return this.media.register(req.user.id, file);
+  }
+
+  @Post('video-upload')
+  @ApiOperation({
+    summary: 'Start a streamed video upload (recommended for reels and videos)',
+    description: [
+      'Step 1: call this. Returns `{ id, status: "processing", uploadUrl }`.',
+      'Step 2: the app uploads the video file straight to `uploadUrl` with an HTTP `PUT` (raw file body, no auth header, no multipart). It never passes through our server, so large videos are fast and do not load the API.',
+      'Step 3: poll `GET /media/{id}` every 2-3 seconds until `status` is `ready` (or `errored`, with `errorMessage`). When ready the file has `url` (HLS playlist .m3u8, plays on ExoPlayer/AVPlayer/video_player), `thumbnailUrl` (first frame) and `durationMs`.',
+      'Step 4: send the `id` in `mediaIds` of `POST /posts` as usual. A video that is not `ready` is refused there. Unused videos are deleted after 24 hours.',
+      'Videos longer than 5 minutes (env `MEDIA_MAX_VIDEO_SECONDS`) are rejected; a reel is at most 180 seconds. Max 10 unfinished videos per hour per user. 503 when the server has no Mux keys.',
+    ].join('\n'),
+  })
+  createVideoUpload(@Req() req: any) {
+    return this.media.createVideoUpload(req.user.id);
+  }
+
+  @Get(':id')
+  @Throttle({ default: { limit: 120, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Status of one of my uploaded files (poll while a video is processing)',
+    description:
+      'Returns `{ id, kind, url, mimeType, size, provider, status: processing|ready|errored, durationMs, thumbnailUrl, errorMessage }`. For a streamed video that is still processing this also asks Mux, so it works even when the webhook cannot reach the server.',
+  })
+  getOne(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.media.getMine(req.user.id, id);
   }
 
   @Delete(':id')

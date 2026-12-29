@@ -201,8 +201,24 @@ per-user when real traffic arrives).
 - **Media** (`src/media/`): `POST /media/upload` (JPG/PNG/WEBP/GIF <= 10 MB, MP4/MOV/
   WEBM <= 100 MB; env `MEDIA_MAX_IMAGE_MB`, `MEDIA_MAX_VIDEO_MB`), content sniffed,
   stored in `uploads/media`, recorded in `media_files`; a post can only attach the
-  author's unused files; abandoned uploads deleted after 24 h. No transcoding or
-  thumbnails (app sends a cover image). Local disk - move to S3/CDN when needed.
+  author's unused files; abandoned uploads deleted after 24 h. Images and the old
+  video path stay on local disk (no transcoding).
+  **Streamed video (Mux)**: `POST /media/video-upload` -> `{id, status:"processing",
+  uploadUrl}`; the phone `PUT`s the file straight to Mux (never through our server);
+  `GET /media/:id` (poll) -> `status processing|ready|errored`, then `url` (HLS .m3u8),
+  `thumbnailUrl` (first frame), `durationMs`. `POST /webhooks/mux` (public, HMAC
+  `Mux-Signature`, needs `rawBody: true` in main.ts) marks videos ready; `GET /media/:id`
+  also pulls from Mux so it works without the webhook (local dev). `claim()` refuses a
+  video that is not `ready`. A ready video stores `provider:"mux"`, `playbackId`,
+  `durationMs` in `media_files` and in `posts.media`; reels take their length from Mux
+  (max 180 s), any video max `MEDIA_MAX_VIDEO_SECONDS` (default 300). Deleting an unused
+  file / the 24 h cleanup also deletes the Mux asset. Code: `media/mux.service.ts`
+  (plain fetch, no SDK), `media/mux-webhook.controller.ts`.
+  Env: `MUX_TOKEN_ID`, `MUX_TOKEN_SECRET`, `MUX_WEBHOOK_SECRET`; optional `MUX_TEST_MODE=true`
+  (free watermarked 10 s test assets), `MEDIA_MAX_VIDEO_SECONDS`, `MUX_API_BASE`.
+  Without keys `POST /media/video-upload` answers 503 and `/media/upload` still works.
+  Playback ids are public (anyone with the URL can watch): private-post videos need
+  signed playback (not built yet).
 - **Posts & reels** (`src/posts/`): one table `posts` with `kind` post|reel; published
   by a person or as a page (`pageId`, permission `posts.manage` = owner/admin/editor),
   optional `jobId` tag (own job / that page's job), hashtags in `post_hashtags`, soft

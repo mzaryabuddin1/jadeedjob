@@ -26,8 +26,13 @@ export type PostMedia = {
   url: string;
   mimeType: string;
   size: number;
-  /** cover image of a video */
+  /** cover image of a video (the author's cover, else the first frame from Mux) */
   thumbnailUrl?: string | null;
+  /** `mux` videos are HLS streams: `url` is the .m3u8 playlist */
+  provider?: 'local' | 'mux';
+  playbackId?: string | null;
+  /** real length of the video in ms (known for Mux videos) */
+  durationMs?: number | null;
 };
 
 const bigint = {

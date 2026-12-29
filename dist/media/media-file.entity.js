@@ -43,6 +43,34 @@ __decorate([
     __metadata("design:type", String)
 ], MediaFile.prototype, "url", void 0);
 __decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 10, default: 'local' }),
+    __metadata("design:type", String)
+], MediaFile.prototype, "provider", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 12, default: 'ready' }),
+    __metadata("design:type", String)
+], MediaFile.prototype, "status", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 80, nullable: true }),
+    __metadata("design:type", String)
+], MediaFile.prototype, "providerUploadId", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 80, nullable: true }),
+    __metadata("design:type", String)
+], MediaFile.prototype, "providerAssetId", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 80, nullable: true }),
+    __metadata("design:type", String)
+], MediaFile.prototype, "playbackId", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'int', nullable: true }),
+    __metadata("design:type", Number)
+], MediaFile.prototype, "durationMs", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'varchar', length: 255, nullable: true }),
+    __metadata("design:type", String)
+], MediaFile.prototype, "errorMessage", void 0);
+__decorate([
     (0, typeorm_1.Column)({ type: 'datetime', nullable: true }),
     __metadata("design:type", Date)
 ], MediaFile.prototype, "usedAt", void 0);
@@ -52,6 +80,8 @@ __decorate([
 ], MediaFile.prototype, "createdAt", void 0);
 exports.MediaFile = MediaFile = __decorate([
     (0, typeorm_1.Entity)('media_files'),
-    (0, typeorm_1.Index)('IDX_media_user_unused', ['userId', 'usedAt'])
+    (0, typeorm_1.Index)('IDX_media_user_unused', ['userId', 'usedAt']),
+    (0, typeorm_1.Index)('IDX_media_provider_upload', ['providerUploadId']),
+    (0, typeorm_1.Index)('IDX_media_provider_asset', ['providerAssetId'])
 ], MediaFile);
 //# sourceMappingURL=media-file.entity.js.map

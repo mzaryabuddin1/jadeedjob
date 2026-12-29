@@ -22,6 +22,7 @@ const typeorm_2 = require("typeorm");
 const media_file_entity_1 = require("./media-file.entity");
 const public_url_1 = require("../common/public-url");
 const post_entity_1 = require("../posts/entities/post.entity");
+const mux_service_1 = require("./mux.service");
 exports.MEDIA_DIR = './uploads/media';
 const ALLOWED = {
     'image/jpeg': { kind: 'image', sniff: 'jpeg', ext: '.jpg' },
@@ -68,9 +69,10 @@ function sniffMatches(path, expected) {
     }
 }
 let MediaService = MediaService_1 = class MediaService {
-    constructor(repo, postRepo) {
+    constructor(repo, postRepo, mux) {
         this.repo = repo;
         this.postRepo = postRepo;
+        this.mux = mux;
         this.logger = new common_1.Logger(MediaService_1.name);
         this.timer = null;
     }
@@ -106,13 +108,169 @@ let MediaService = MediaService_1 = class MediaService {
         return this.view(saved);
     }
     view(m) {
+        const mux = m.provider === 'mux' && m.playbackId;
         return {
             id: m.id,
             kind: m.kind,
             url: m.url,
             mimeType: m.mimeType,
             size: m.size,
+            provider: m.provider,
+            status: m.status,
+            durationMs: m.durationMs,
+            thumbnailUrl: mux ? this.mux.thumbnailUrl(m.playbackId) : null,
+            errorMessage: m.errorMessage,
         };
+    }
+    toPostMedia(f, thumb) {
+        return {
+            id: f.id,
+            kind: f.kind,
+            url: f.url,
+            mimeType: f.mimeType,
+            size: f.size,
+            provider: f.provider,
+            playbackId: f.playbackId,
+            durationMs: f.durationMs,
+            thumbnailUrl: f.kind !== 'video'
+                ? null
+                : (thumb?.url ??
+                    (f.playbackId ? this.mux.thumbnailUrl(f.playbackId) : null)),
+        };
+    }
+    async createVideoUpload(userId) {
+        if (!this.mux.isConfigured()) {
+            throw new common_1.ServiceUnavailableException('Video streaming is not configured on this server');
+        }
+        const pending = await this.repo.count({
+            where: {
+                userId,
+                provider: 'mux',
+                status: 'processing',
+                createdAt: (0, typeorm_2.MoreThan)(new Date(Date.now() - 60 * 60 * 1000)),
+            },
+        });
+        if (pending >= 10) {
+            throw new common_1.BadRequestException('Too many videos are still processing. Try again in a few minutes');
+        }
+        const row = await this.repo.save(this.repo.create({
+            userId,
+            kind: 'video',
+            mimeType: 'application/x-mpegURL',
+            size: 0,
+            filename: '',
+            url: '',
+            provider: 'mux',
+            status: 'processing',
+            usedAt: null,
+        }));
+        try {
+            const upload = await this.mux.createDirectUpload(String(row.id));
+            row.providerUploadId = upload.id;
+            await this.repo.update(row.id, { providerUploadId: upload.id });
+            return { ...this.view(row), uploadUrl: upload.url };
+        }
+        catch (err) {
+            await this.repo.delete(row.id);
+            throw err;
+        }
+    }
+    async getMine(userId, id) {
+        const row = await this.repo.findOne({ where: { id, userId } });
+        if (!row)
+            throw new common_1.NotFoundException('File not found');
+        if (row.provider === 'mux' && row.status === 'processing') {
+            await this.refreshFromMux(row);
+        }
+        return this.view(row);
+    }
+    async refreshFromMux(row) {
+        try {
+            let assetId = row.providerAssetId;
+            if (!assetId && row.providerUploadId) {
+                const upload = await this.mux.getUpload(row.providerUploadId);
+                assetId = upload?.asset_id ?? null;
+                if (assetId) {
+                    row.providerAssetId = assetId;
+                    await this.repo.update(row.id, { providerAssetId: assetId });
+                }
+            }
+            if (!assetId)
+                return;
+            const asset = await this.mux.getAsset(assetId);
+            if (asset)
+                await this.applyAsset(row, asset);
+        }
+        catch (err) {
+            this.logger.warn(`Mux refresh of media ${row.id} failed: ${err?.message}`);
+        }
+    }
+    async applyAsset(row, asset) {
+        if (row.status !== 'processing')
+            return;
+        if (asset.status === 'errored') {
+            const message = asset.errors?.messages?.join(' ').slice(0, 250) || 'Video could not be processed';
+            Object.assign(row, { status: 'errored', errorMessage: message });
+            await this.repo.update(row.id, { status: 'errored', errorMessage: message });
+            return;
+        }
+        if (asset.status !== 'ready')
+            return;
+        const playbackId = asset.playback_ids?.find((p) => p.policy === 'public')?.id ??
+            asset.playback_ids?.[0]?.id;
+        if (!playbackId)
+            return;
+        const durationMs = Math.round((asset.duration ?? 0) * 1000);
+        const maxSeconds = Number(process.env.MEDIA_MAX_VIDEO_SECONDS) || 300;
+        if (durationMs > maxSeconds * 1000) {
+            const message = `Videos can be at most ${maxSeconds} seconds`;
+            Object.assign(row, { status: 'errored', errorMessage: message });
+            await this.repo.update(row.id, { status: 'errored', errorMessage: message });
+            await this.mux.deleteAsset(asset.id);
+            return;
+        }
+        const patch = {
+            status: 'ready',
+            providerAssetId: asset.id,
+            playbackId,
+            durationMs,
+            url: this.mux.hlsUrl(playbackId),
+            errorMessage: null,
+        };
+        Object.assign(row, patch);
+        await this.repo.update(row.id, patch);
+    }
+    async handleMuxEvent(event) {
+        const d = event?.data ?? {};
+        switch (event?.type) {
+            case 'video.upload.asset_created': {
+                if (d.id && d.asset_id) {
+                    await this.repo.update({ providerUploadId: d.id }, { providerAssetId: d.asset_id });
+                }
+                return;
+            }
+            case 'video.upload.cancelled':
+            case 'video.upload.errored': {
+                if (d.id) {
+                    await this.repo.update({ providerUploadId: d.id, status: 'processing' }, { status: 'errored', errorMessage: 'The upload did not finish' });
+                }
+                return;
+            }
+            case 'video.asset.ready':
+            case 'video.asset.errored': {
+                let row = d.id
+                    ? await this.repo.findOne({ where: { providerAssetId: d.id } })
+                    : null;
+                if (!row && /^[0-9]+$/.test(String(d.passthrough ?? ''))) {
+                    row = await this.repo.findOne({
+                        where: { id: Number(d.passthrough), provider: 'mux' },
+                    });
+                }
+                if (row)
+                    await this.applyAsset(row, d);
+                return;
+            }
+        }
     }
     async claim(userId, ids, manager) {
         if (!ids.length)
@@ -123,6 +281,12 @@ let MediaService = MediaService_1 = class MediaService {
         });
         if (rows.length !== new Set(ids).size) {
             throw new common_1.BadRequestException('Some media files do not exist, are not yours, or were already used');
+        }
+        const notReady = rows.find((r) => r.status !== 'ready');
+        if (notReady) {
+            throw new common_1.BadRequestException(notReady.status === 'errored'
+                ? 'A video failed to process. Upload it again'
+                : 'A video is still processing. Try again in a moment');
         }
         await repo.update({ id: (0, typeorm_2.In)(ids) }, { usedAt: new Date() });
         const byId = new Map(rows.map((r) => [r.id, r]));
@@ -170,7 +334,7 @@ let MediaService = MediaService_1 = class MediaService {
         if (row.usedAt && (await this.usedByLivePost(row))) {
             throw new common_1.BadRequestException('This file is used by a post');
         }
-        await this.unlink(row.filename);
+        await this.discard(row);
         await this.repo.delete(id);
         return { message: 'File deleted' };
     }
@@ -194,7 +358,7 @@ let MediaService = MediaService_1 = class MediaService {
                 take: 500,
             });
             for (const row of old)
-                await this.unlink(row.filename);
+                await this.discard(row);
             if (old.length) {
                 await this.repo.delete(old.map((r) => r.id));
                 this.logger.log(`Removed ${old.length} abandoned upload(s)`);
@@ -203,6 +367,16 @@ let MediaService = MediaService_1 = class MediaService {
         catch (err) {
             this.logger.error(`Media cleanup failed: ${err?.message}`);
         }
+    }
+    async discard(row) {
+        if (row.provider === 'mux') {
+            if (row.providerAssetId)
+                await this.mux.deleteAsset(row.providerAssetId);
+            else if (row.providerUploadId)
+                await this.mux.cancelUpload(row.providerUploadId);
+            return;
+        }
+        await this.unlink(row.filename);
     }
     async unlink(filename) {
         try {
@@ -218,6 +392,7 @@ exports.MediaService = MediaService = MediaService_1 = __decorate([
     __param(0, (0, typeorm_1.InjectRepository)(media_file_entity_1.MediaFile)),
     __param(1, (0, typeorm_1.InjectRepository)(post_entity_1.Post)),
     __metadata("design:paramtypes", [typeorm_2.Repository,
-        typeorm_2.Repository])
+        typeorm_2.Repository,
+        mux_service_1.MuxService])
 ], MediaService);
 //# sourceMappingURL=media.service.js.map

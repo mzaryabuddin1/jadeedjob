@@ -7,7 +7,8 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { PublicUploadUrlInterceptor } from './common/interceptors/public-upload-url.interceptor';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // rawBody: the Mux webhook signature is computed over the exact request bytes
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   // Behind the live proxy, rate limits must key off the client, not the proxy.
   app.getHttpAdapter().getInstance().set('trust proxy', 1);
 

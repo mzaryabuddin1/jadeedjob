@@ -105,6 +105,11 @@ let PostsService = class PostsService {
             if (kind === 'reel' && main[0].kind !== 'video') {
                 throw new common_1.BadRequestException('A reel must be a video');
             }
+            if (kind === 'reel' &&
+                main[0].durationMs &&
+                main[0].durationMs > exports.REEL_DURATION_MAX_MS) {
+                throw new common_1.BadRequestException(`A reel can be at most ${exports.REEL_DURATION_MAX_MS / 1000} seconds`);
+            }
             if (videos.length && main.length > 1) {
                 throw new common_1.BadRequestException('Send either up to 10 images or a single video');
             }
@@ -114,21 +119,16 @@ let PostsService = class PostsService {
             if (pageId) {
                 await this.pagesService.requireContentGrant(pageId, userId, contentFormat(kind, main), 'publish this');
             }
-            const media = main.map((f) => ({
-                id: f.id,
-                kind: f.kind,
-                url: f.url,
-                mimeType: f.mimeType,
-                size: f.size,
-                thumbnailUrl: f.kind === 'video' ? (thumb?.url ?? null) : null,
-            }));
+            const media = main.map((f) => this.media.toPostMedia(f, thumb));
             const saved = await m.save(m.create(post_entity_1.Post, {
                 kind,
                 authorId: userId,
                 pageId,
                 text,
                 media,
-                durationMs: kind === 'reel' ? (dto.durationMs ?? null) : null,
+                durationMs: kind === 'reel'
+                    ? (dto.durationMs ?? main[0].durationMs ?? null)
+                    : null,
                 jobId: dto.jobId ?? null,
                 visibility: dto.visibility ?? 'public',
             }));
@@ -181,14 +181,7 @@ let PostsService = class PostsService {
                 if (thumb && (thumb.kind !== 'image' || !videos.length)) {
                     throw new common_1.BadRequestException('thumbnailMediaId must be an image for a video');
                 }
-                nextMedia = main.map((f) => ({
-                    id: f.id,
-                    kind: f.kind,
-                    url: f.url,
-                    mimeType: f.mimeType,
-                    size: f.size,
-                    thumbnailUrl: f.kind === 'video' ? (thumb?.url ?? null) : null,
-                }));
+                nextMedia = main.map((f) => this.media.toPostMedia(f, thumb));
                 patch.media = nextMedia;
             }
             const text = patch.text !== undefined ? patch.text : post.text;

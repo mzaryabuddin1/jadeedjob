@@ -153,6 +153,16 @@ export class PostsService {
       if (kind === 'reel' && main[0].kind !== 'video') {
         throw new BadRequestException('A reel must be a video');
       }
+      // streamed videos know their real length: do not trust the app's number
+      if (
+        kind === 'reel' &&
+        main[0].durationMs &&
+        main[0].durationMs > REEL_DURATION_MAX_MS
+      ) {
+        throw new BadRequestException(
+          `A reel can be at most ${REEL_DURATION_MAX_MS / 1000} seconds`,
+        );
+      }
       if (videos.length && main.length > 1) {
         throw new BadRequestException(
           'Send either up to 10 images or a single video',
@@ -172,14 +182,7 @@ export class PostsService {
         );
       }
 
-      const media: PostMedia[] = main.map((f) => ({
-        id: f.id,
-        kind: f.kind,
-        url: f.url,
-        mimeType: f.mimeType,
-        size: f.size,
-        thumbnailUrl: f.kind === 'video' ? (thumb?.url ?? null) : null,
-      }));
+      const media: PostMedia[] = main.map((f) => this.media.toPostMedia(f, thumb));
 
       const saved = await m.save(
         m.create(Post, {
@@ -188,7 +191,10 @@ export class PostsService {
           pageId,
           text,
           media,
-          durationMs: kind === 'reel' ? (dto.durationMs ?? null) : null,
+          durationMs:
+            kind === 'reel'
+              ? (dto.durationMs ?? main[0].durationMs ?? null)
+              : null,
           jobId: dto.jobId ?? null,
           visibility: dto.visibility ?? 'public',
         }),
@@ -269,14 +275,7 @@ export class PostsService {
             'thumbnailMediaId must be an image for a video',
           );
         }
-        nextMedia = main.map((f) => ({
-          id: f.id,
-          kind: f.kind,
-          url: f.url,
-          mimeType: f.mimeType,
-          size: f.size,
-          thumbnailUrl: f.kind === 'video' ? (thumb?.url ?? null) : null,
-        }));
+        nextMedia = main.map((f) => this.media.toPostMedia(f, thumb));
         patch.media = nextMedia;
       }
 

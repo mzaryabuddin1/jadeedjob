@@ -12,6 +12,9 @@ export type PostMedia = {
     mimeType: string;
     size: number;
     thumbnailUrl?: string | null;
+    provider?: 'local' | 'mux';
+    playbackId?: string | null;
+    durationMs?: number | null;
 };
 export declare class Post {
     id: number;
